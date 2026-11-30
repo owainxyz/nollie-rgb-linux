@@ -119,6 +119,10 @@
         <div class="tones"><div style="background:var(--primary);color:var(--on-primary)">Primary</div><div style="background:var(--container);color:var(--on-container)">Container</div><div style="background:var(--surface-2)">Surface</div><div style="background:var(--side)">Sidebar</div></div>
       </div>
       <div class="panel">
+        <h2>LEDs</h2>
+        <div class="two" style="margin-top:18px;align-items:center"><div class="row-text"><b>Warmth</b><span>Pulls the blue out of your LEDs</span></div><div class="slider-row"><label><span>Cool</span><b id="warmVal">50</b></label><input type="range" id="warmth" min="0" max="100" value="50"></div></div>
+      </div>
+      <div class="panel">
         <div class="panel-head"><h2>Controller</h2><button class="pill-btn small tonal" id="rebootBtn"><svg class="i"><use href="#i-reboot"/></svg>Reboot</button></div>
         <pre class="code">KERNEL=="hidraw*", ATTRS{idVendor}=="16d5", ATTRS{idProduct}=="2a16", MODE="0660", TAG+="uaccess"</pre>
       </div>

@@ -24,7 +24,7 @@ const pages = {
 };
 
 let api = null;
-const st = { data: null, assets: { fx: {} }, prefs: { theme: "system", accent: accents[0] }, dirty: new Set(), sel: { canvases: 0, start: 0 } };
+const st = { data: null, assets: { fx: {} }, prefs: { theme: "system", accent: accents[0], warmth: 50 }, dirty: new Set(), sel: { canvases: 0, start: 0 } };
 
 function icon(name, cls = "i") {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -471,6 +471,11 @@ function wire() {
   secs.oninput = () => { custom.secs = +secs.value; paintSecs(); clearTimeout(custom.t); custom.t = setTimeout(() => loadPreviews(), 250); };
   paintSecs();
   $("uploadSeq").onclick = uploadCustom;
+  const warm = $("warmth");
+  smooth(warm);
+  const paintWarm = () => { $("warmVal").textContent = warm.value; warm.style.setProperty("--p", warm.value + "%"); };
+  warm.oninput = () => { st.prefs.warmth = +warm.value; paintWarm(); clearTimeout(st.wt); st.wt = setTimeout(() => { api.setPrefs(st.prefs); dirty("canvases"); dirty("start"); }, 300); };
+  st.paintWarm = () => { warm.value = st.prefs.warmth; paintWarm(); };
   $("playSeq").onclick = async () => { if (ok(await api.playSequence())) toast("Playing"); };
   $("playStart").onclick = async () => { if (st.dirty.size) await save(); if (ok(await api.playStartup())) toast("Playing"); };
   for (const id of ["intro", "steady"]) {
@@ -492,6 +497,7 @@ window.addEventListener("pywebviewready", async () => {
   if (assets.photo) $("devPhoto").src = assets.photo;
   load();
   custom.c1 = st.prefs.accent;
+  st.paintWarm();
   custom.list = await api.customEffects();
   renderCustom();
   tick();

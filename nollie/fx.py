@@ -119,7 +119,54 @@ def glitch(t, x, port, n, c1, c2, rnd):
     return scale(c1, k * jitter)
 
 
+def popFade(t, at):
+    return scale(white, math.exp(-(t - at) * 7 / (1 - at)) * (1 - ease((t - at) / (1 - at))) ** 0.5)
+
+
+def buildpop(t, x, port, n, c1, c2, rnd):
+    at = 0.72
+    if t >= at:
+        return popFade(t, at)
+    k = t / at
+    level = k ** 2.2
+    flick = 1 - 0.35 * k * rnd[(int(t * fps) * 17 + port * 5 + int(x * 40)) % len(rnd)]
+    shimmer = 0.85 + 0.15 * math.sin(x * 18 - t * 40)
+    return scale(mix(c1, c2, k ** 3), level * flick * shimmer)
+
+
+def supernova(t, x, port, n, c1, c2, rnd):
+    at = 0.66
+    d = abs(x - 0.5) * 2
+    if t < at:
+        k = ease(t / at) ** 1.6
+        ring = math.exp(-((d - (1 - k)) * 9) ** 2)
+        core = math.exp(-d * 6) * k ** 3
+        return mix(scale(c1, ring), c2, clamp01(core))
+    lt = (t - at) / (1 - at)
+    front = ease(lt * 2.2)
+    if d > front:
+        return black
+    return popFade(t, at)
+
+
+def charge(t, x, port, n, c1, c2, rnd):
+    at = 0.74
+    if t >= at:
+        return popFade(t, at)
+    k = t / at
+    steps = (math.floor(k * 9) + ease((k * 9) % 1)) / 9
+    fill = steps * 1.05
+    if x > fill:
+        return black
+    edge = math.exp(-(fill - x) * 25)
+    pulse = 0.75 + 0.25 * math.sin(t * 60) * k
+    return mix(scale(mix(c1, c2, x), pulse), white, edge * 0.7)
+
+
 effects = {
+    "buildpop": ("Build & pop", buildpop),
+    "supernova": ("Supernova", supernova),
+    "charge": ("Charge & pop", charge),
     "ignite": ("Ignite", ignite),
     "converge": ("Converge", converge),
     "cascade": ("Cascade", cascade),
@@ -131,8 +178,14 @@ effects = {
 }
 
 
-def render(name, c1, c2, seconds, ports, hold=0.6, order="grb"):
+def warmGains(warmth):
+    w = max(0, min(100, warmth)) / 100
+    return 1.0, 1 - 0.12 * w, 1 - 0.42 * w
+
+
+def render(name, c1, c2, seconds, ports, hold=0.6, order="grb", warmth=0):
     fn = effects[name][1]
+    gr, gg, gb = warmGains(warmth)
     a, b = hexRgb(c1), hexRgb(c2)
     rnd = [random.Random(i * 7919).random() for i in range(4096)]
     total = max(1, int((seconds + hold) * fps))
@@ -147,6 +200,7 @@ def render(name, c1, c2, seconds, ports, hold=0.6, order="grb"):
             for led in range(cnt):
                 x = led / max(1, cnt - 1)
                 r, g, bl = fn(t, x, i, len(lit), a, b, rnd)
+                r, g, bl = r * gr, g * gg, bl * gb
                 r, g, bl = int(clamp01(r) * 255), int(clamp01(g) * 255), int(clamp01(bl) * 255)
                 buf += bytes((g, r, bl)) if order == "grb" else bytes((r, g, bl))
         frames.append(bytes(buf))

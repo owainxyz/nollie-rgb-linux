@@ -33,6 +33,8 @@ class Api:
     def load(self):
         def go(d):
             data = d.readAll()
+            data["canvases"] = tint(data["canvases"], self._warmth(), -1)
+            data["start"] = tint(data["start"], self._warmth(), -1)
             data["mode"] = d.mode()
             data["device"] = {"firmware": d.firmware(), "serial": d.info["serial"], "path": d.info["path"], "pid": "%04x:%04x" % (d.info["vid"], d.info["pid"])}
             data["effects"] = proto.effects
@@ -51,18 +53,29 @@ class Api:
         photo = os.path.join(img, "nollie16.png")
         return {"fx": fx, "photo": "data:image/png;base64," + base64.b64encode(open(photo, "rb").read()).decode() if os.path.isfile(photo) else ""}
 
+    def _warmth(self):
+        try:
+            return clamp(self.prefs().get("warmth", 50), 0, 100)
+        except (TypeError, ValueError):
+            return 50
+
     def prefs(self):
         try:
             with open(prefsPath) as f:
                 p = json.load(f)
-            return {k: p[k] for k in ("theme", "accent") if isinstance(p.get(k), str) and len(p[k]) < 16}
+            out = {k: p[k] for k in ("theme", "accent") if isinstance(p.get(k), str) and len(p[k]) < 16}
+            if isinstance(p.get("warmth"), int):
+                out["warmth"] = clamp(p["warmth"], 0, 100)
+            return out
         except (OSError, ValueError):
             return {}
 
     def setPrefs(self, p):
         os.makedirs(os.path.dirname(prefsPath), exist_ok=True)
         with open(prefsPath, "w") as f:
-            json.dump({k: str(p.get(k, ""))[:16] for k in ("theme", "accent")}, f)
+            out = {k: str(p.get(k, ""))[:16] for k in ("theme", "accent")}
+            out["warmth"] = clamp(p.get("warmth", 50), 0, 100)
+            json.dump(out, f)
 
     def customEffects(self):
         return [{"id": k, "name": v[0]} for k, v in fx.effects.items()]
@@ -80,7 +93,7 @@ class Api:
 
         def work():
             try:
-                frames = fx.render(name, safeHex(c1), safeHex(c2), clampF(seconds, 1, 8), ports)
+                frames = fx.render(name, safeHex(c1), safeHex(c2), clampF(seconds, 1, 8), ports, warmth=self._warmth())
 
                 def go(d):
                     d.fseqStop()
@@ -102,10 +115,10 @@ class Api:
         return self._run(lambda d: d.fseqPlay(False))
 
     def writeCanvases(self, group):
-        return self._run(lambda d: d.writeGroup(False, clean(group)))
+        return self._run(lambda d: d.writeGroup(False, tint(clean(group), self._warmth(), 1)))
 
     def writeStart(self, group):
-        return self._run(lambda d: d.writeGroup(True, clean(group)))
+        return self._run(lambda d: d.writeGroup(True, tint(clean(group), self._warmth(), 1)))
 
     def writeLeds(self, leds):
         return self._run(lambda d: d.writeLeds(leds[:proto.channels]))
@@ -130,6 +143,18 @@ def clampF(v, lo, hi):
 
 def clamp(v, lo, hi):
     return max(lo, min(hi, int(v)))
+
+
+def tint(group, warmth, direction):
+    gains = fx.warmGains(warmth)
+    for c in group:
+        out = []
+        for h in c["colors"]:
+            rgb = [int(h[i:i + 2], 16) for i in (1, 3, 5)]
+            rgb = [min(255, round(v * g if direction > 0 else v / g)) for v, g in zip(rgb, gains)]
+            out.append("#%02x%02x%02x" % tuple(rgb))
+        c["colors"] = out
+    return group
 
 
 def clean(group):
