@@ -18,4 +18,4 @@ nollie = "nollie.app:main"
 packages = ["nollie"]
 
 [tool.setuptools.package-data]
-nollie = ["web/*"]
+nollie = ["web/*", "web/img/*", "web/img/fx/*"]

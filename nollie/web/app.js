@@ -1,217 +1,343 @@
 const $ = (id) => document.getElementById(id);
 const zoneColors = ["#4f9eff", "#a78bfa", "#2dd4bf", "#f472b6", "#fbbf24", "#4ade80", "#f87171", "#60a5fa", "#c084fc", "#34d399", "#fb923c", "#e879f9", "#38bdf8", "#facc15"];
+const accents = ["#3584e4", "#2190a4", "#3a944a", "#c88800", "#ed5b00", "#e62d42", "#d56199", "#9141ac", "#6f8396"];
 const full = ["brightness", "step", "size", "delay", "color1", "color2", "color3"];
 const vis = {
-  "Off": [],
-  "Solid": ["brightness", "color1", "color3"],
-  "Breath": ["brightness", "step", "delay", "color1", "color3"],
-  "Scanning": ["brightness", "step", "size", "delay", "color1", "color3"],
-  "Rainbow": ["brightness", "step", "delay", "color3"],
-  "Rainbow cycle": ["brightness", "step", "size", "delay", "color3"],
-  "Meteor": full,
-  "Shake": ["brightness", "step", "size", "delay", "color1", "color3"],
-  "Slowly wipe": full,
-  "Color wipe": full,
-  "Rainbow strip": ["brightness", "step", "size", "delay", "color3"],
-  "Rainbow strip l": ["brightness", "step", "size", "delay", "color3"],
-  "Wave": ["brightness", "step", "size", "delay", "color1", "color3"],
-  "Sunny": ["brightness", "step", "size", "delay", "color1", "color3"],
-  "Pull flower": ["brightness", "step", "size", "delay", "color1", "color3"],
-  "Bullets": ["brightness", "step", "size", "delay", "color1", "color3"],
-  "Sequence": ["brightness", "step", "size", "delay", "color1", "color3"],
-  "ColorFromPalette": ["brightness", "step", "size", "delay", "color3"],
+  "Off": [], "Solid": ["brightness", "color1", "color3"], "Breath": ["brightness", "step", "delay", "color1", "color3"],
+  "Scanning": ["brightness", "step", "size", "delay", "color1", "color3"], "Rainbow": ["brightness", "step", "delay", "color3"],
+  "Rainbow cycle": ["brightness", "step", "size", "delay", "color3"], "Meteor": full,
+  "Shake": ["brightness", "step", "size", "delay", "color1", "color3"], "Slowly wipe": full, "Color wipe": full,
+  "Rainbow strip": ["brightness", "step", "size", "delay", "color3"], "Rainbow strip l": ["brightness", "step", "size", "delay", "color3"],
+  "Wave": ["brightness", "step", "size", "delay", "color1", "color3"], "Sunny": ["brightness", "step", "size", "delay", "color1", "color3"],
+  "Pull flower": ["brightness", "step", "size", "delay", "color1", "color3"], "Bullets": ["brightness", "step", "size", "delay", "color1", "color3"],
+  "Sequence": ["brightness", "step", "size", "delay", "color1", "color3"], "ColorFromPalette": ["brightness", "step", "size", "delay", "color3"],
   "Light up": ["brightness", "step", "color1"],
 };
-const sliders = [["brightness", "Brightness", 0, 100], ["step", "Speed", 1, 10], ["size", "Size", 0, 50], ["delay", "Delay", 0, 8]];
-const colorNames = ["Colour", "Second", "Background"];
+const sliders = [["brightness", "Brightness", 0, 100, "%"], ["step", "Speed", 1, 10, ""], ["size", "Size", 0, 50, ""], ["delay", "Delay", 0, 8, ""]];
+const colorNames = ["Color", "Second", "Background"];
+const pages = {
+  device: ["Device", "Your Nollie16 and what it's running"],
+  lighting: ["Lighting", "Effects the controller runs on its own"],
+  startup: ["Startup", "What plays when the PC turns on"],
+  ports: ["Ports", "LEDs on each of the 16 outputs"],
+  settings: ["Settings", "Appearance and controller"],
+};
 
 let api = null;
-const st = { data: null, timers: {} };
+const st = { data: null, assets: { fx: {} }, prefs: { theme: "system", accent: accents[0] }, dirty: new Set(), sel: { canvases: 0, start: 0 } };
 
-function toast(text, kind = "") {
-  const el = document.createElement("div");
-  el.className = "toast " + kind;
-  el.textContent = text;
-  $("toasts").appendChild(el);
-  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 250); }, 2400);
+function icon(name, cls = "i") {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("class", cls);
+  const u = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  u.setAttribute("href", "#i-" + name);
+  s.appendChild(u);
+  return s;
 }
 
-function result(r) {
-  if (!r.ok) { toast(r.error, "bad"); setConn(false, r.error); }
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function toast(text) {
+  const t = el("div", "toast", text);
+  $("toasts").appendChild(t);
+  setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 250); }, 2400);
+}
+
+function ok(r) {
+  if (!r.ok) { toast(r.error); setConn(false, r.error); }
   return r.ok;
 }
 
-function later(key, fn, ms = 250) {
-  clearTimeout(st.timers[key]);
-  st.timers[key] = setTimeout(fn, ms);
+function dirty(key) {
+  st.dirty.add(key);
+  $("saveBtn").disabled = false;
 }
 
-function push(start) {
-  later(start ? "start" : "canvases", async () => {
-    const group = start ? st.data.start : st.data.canvases;
-    result(await (start ? api.writeStart(group) : api.writeCanvases(group)));
-  });
-}
-
-function setConn(ok, sub) {
-  $("dot").className = "dot" + (ok ? " ok" : "");
+function setConn(on, sub) {
+  $("dot").className = "dot" + (on ? " ok" : "");
+  $("connText").textContent = on ? "Connected" : "Offline";
   $("connSub").textContent = sub || "";
 }
 
-function newZone(start) {
-  return { mode: start ? 0 : 1, brightness: 100, step: 5, size: 10, delay: 0, colors: ["#4f9eff", "#a78bfa", "#000000"], ports: [] };
+function applyTheme() {
+  const t = st.prefs.theme === "system" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : st.prefs.theme;
+  document.documentElement.dataset.theme = t;
+  document.documentElement.style.setProperty("--accent", st.prefs.accent);
+  document.documentElement.style.colorScheme = t;
+  $("themeBtn").replaceChildren(icon(t === "dark" ? "sun" : "moon"));
+  $("themeSeg").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.v === st.prefs.theme));
+  $("accents").querySelectorAll(".acc").forEach((b) => b.classList.toggle("on", b.dataset.v === st.prefs.accent));
 }
 
-function renderZones(start) {
-  const host = $(start ? "start" : "canvases");
-  const group = start ? st.data.start : st.data.canvases;
+function setPrefs(p) {
+  Object.assign(st.prefs, p);
+  applyTheme();
+  if (api) api.setPrefs(st.prefs);
+}
+
+function go(page) {
+  document.querySelectorAll(".nav-item").forEach((x) => x.classList.toggle("active", x.dataset.page === page));
+  document.querySelectorAll(".page").forEach((p) => p.classList.toggle("active", p.id === "page-" + page));
+  $("title").textContent = pages[page][0];
+  $("subtitle").textContent = pages[page][1];
+}
+
+function fxImg(name) {
+  return st.assets.fx[name] ? `url("${st.assets.fx[name]}")` : "none";
+}
+
+function slider(z, [key, label, min, max, unit], onChange) {
+  const row = el("div", "slider-row");
+  const lab = el("label");
+  const name = el("span", "", label), val = el("b");
+  lab.append(name, val);
+  const inp = el("input");
+  inp.type = "range"; inp.min = min; inp.max = max;
+  inp.value = Math.min(max, Math.max(min, z[key]));
+  const paint = () => { val.textContent = inp.value + unit; inp.style.setProperty("--p", ((inp.value - min) / (max - min)) * 100 + "%"); };
+  inp.oninput = () => { z[key] = +inp.value; paint(); onChange(); };
+  paint();
+  row.append(lab, inp);
+  row.dataset.key = key;
+  return row;
+}
+
+function renderGroup(kind) {
+  const start = kind === "start";
+  const group = st.data[kind];
   const names = start ? st.data.startEffects : st.data.effects;
-  host.textContent = "";
+  const list = $(start ? "startList" : "canvasList");
+  const ed = $(start ? "startEditor" : "canvasEditor");
+  if (st.sel[kind] >= group.length) st.sel[kind] = Math.max(0, group.length - 1);
+  list.replaceChildren();
   group.forEach((z, zi) => {
-    const node = $("zoneTpl").content.firstElementChild.cloneNode(true);
-    node.style.setProperty("--zc", zoneColors[zi % zoneColors.length]);
-    node.querySelector(".zname").textContent = "Zone " + (zi + 1);
-    node.querySelector(".del").onclick = () => { group.splice(zi, 1); renderZones(start); push(start); };
-
-    const sel = node.querySelector(".effect");
-    names.forEach((n, i) => { const o = document.createElement("option"); o.value = i; o.textContent = n; sel.appendChild(o); });
-    sel.value = z.mode < names.length ? z.mode : 0;
-    const effName = () => names[z.mode] || "Off";
-
-    const chips = node.querySelector(".chips");
-    for (let p = 0; p < 16; p++) {
-      const b = document.createElement("button");
-      b.className = "chip";
-      b.textContent = p + 1;
-      const owner = group.findIndex((o) => o.ports.includes(p));
-      if (owner === zi) b.classList.add("on");
-      else if (owner >= 0) b.classList.add("taken");
-      b.onclick = () => {
-        if (z.ports.includes(p)) z.ports = z.ports.filter((x) => x !== p);
-        else { group.forEach((o) => { o.ports = o.ports.filter((x) => x !== p); }); z.ports.push(p); }
-        renderZones(start);
-        push(start);
-      };
-      chips.appendChild(b);
-    }
-
-    const sw = node.querySelector(".swatches");
-    const swatchEls = z.colors.map((c, ci) => {
-      const l = document.createElement("label");
-      l.className = "sw";
-      l.title = colorNames[ci];
-      l.style.setProperty("--c", c);
-      const inp = document.createElement("input");
-      inp.type = "color";
-      inp.value = c;
-      inp.oninput = () => { z.colors[ci] = inp.value; l.style.setProperty("--c", inp.value); push(start); };
-      l.appendChild(inp);
-      sw.appendChild(l);
-      return l;
-    });
-
-    const sl = node.querySelector(".sliders");
-    const rows = sliders.map(([key, label, min, max]) => {
-      const row = document.createElement("div");
-      row.className = "slider-row";
-      const lab = document.createElement("label");
-      lab.textContent = label;
-      const inp = document.createElement("input");
-      inp.type = "range"; inp.min = min; inp.max = max; inp.value = Math.min(max, Math.max(min, z[key]));
-      const val = document.createElement("span");
-      val.className = "mono";
-      val.textContent = inp.value;
-      inp.oninput = () => { z[key] = +inp.value; val.textContent = inp.value; push(start); };
-      row.append(lab, inp, val);
-      sl.appendChild(row);
-      return [key, row];
-    });
-
-    const applyVis = () => {
-      const v = vis[effName()] || full;
-      rows.forEach(([k, row]) => row.classList.toggle("hidden", !v.includes(k)));
-      swatchEls.forEach((el, i) => el.classList.toggle("hidden", !v.includes("color" + (i + 1))));
-      node.querySelector(".colors-field").classList.toggle("hidden", !swatchEls.some((_, i) => v.includes("color" + (i + 1))));
-    };
-    sel.onchange = () => { z.mode = +sel.value; applyVis(); push(start); };
-    applyVis();
-    host.appendChild(node);
+    const item = el("button", "zone-item" + (zi === st.sel[kind] ? " active" : ""));
+    item.style.setProperty("--zc", zoneColors[zi % zoneColors.length]);
+    const th = el("div", "zone-thumb");
+    th.style.backgroundImage = fxImg(names[z.mode]);
+    const txt = el("div");
+    txt.append(el("b", "", "Zone " + (zi + 1)), el("span", "", (names[z.mode] || "Off") + " · " + z.ports.length + (z.ports.length === 1 ? " port" : " ports")));
+    item.append(th, txt);
+    item.onclick = () => { st.sel[kind] = zi; renderGroup(kind); };
+    list.appendChild(item);
   });
+  if (!group.length) list.appendChild(el("div", "empty-zones", "None"));
   $(start ? "addStart" : "addCanvas").disabled = group.length >= (start ? 2 : 14);
+
+  ed.replaceChildren();
+  ed.classList.toggle("hidden", !group.length);
+  if (!group.length) return;
+  const zi = st.sel[kind], z = group[zi];
+  const zc = zoneColors[zi % zoneColors.length];
+  ed.style.setProperty("--zc", zc);
+  const changed = () => { dirty(kind); refreshItem(); };
+  const refreshItem = () => {
+    const it = list.children[zi];
+    it.querySelector(".zone-thumb").style.backgroundImage = fxImg(names[z.mode]);
+    it.querySelector("span").textContent = (names[z.mode] || "Off") + " · " + z.ports.length + (z.ports.length === 1 ? " port" : " ports");
+  };
+
+  const head = el("div", "panel-head");
+  const title = el("div", "editor-title");
+  title.append(el("span", "swatch"), el("h2", "", "Zone " + (zi + 1)));
+  const del = el("button", "round del");
+  del.title = "Remove";
+  del.appendChild(icon("trash"));
+  del.onclick = () => { group.splice(zi, 1); dirty(kind); renderGroup(kind); };
+  head.append(title, del);
+  ed.appendChild(head);
+
+  const fxBox = el("div", "inner");
+  fxBox.appendChild(el("h3", "", "Effect"));
+  const grid = el("div", "fx-grid");
+  grid.style.marginTop = "16px";
+  const visBox = [];
+  names.forEach((n, i) => {
+    const b = el("button", "fx" + (i === z.mode ? " on" : ""));
+    const img = el("div", "img");
+    img.style.backgroundImage = fxImg(n);
+    const lab = el("div");
+    if (i === z.mode) lab.appendChild(icon("check"));
+    lab.append(document.createTextNode(n));
+    b.append(img, lab);
+    b.onclick = () => { z.mode = i; changed(); renderGroup(kind); };
+    grid.appendChild(b);
+  });
+  fxBox.appendChild(grid);
+  ed.appendChild(fxBox);
+
+  const portBox = el("div", "inner");
+  portBox.appendChild(el("h3", "", "Ports"));
+  const chips = el("div", "chips");
+  chips.style.marginTop = "16px";
+  for (let p = 0; p < 16; p++) {
+    const owner = group.findIndex((o) => o.ports.includes(p));
+    const b = el("button", "chip" + (owner === zi ? " on" : owner >= 0 ? " taken" : ""), String(p + 1));
+    b.onclick = () => {
+      if (z.ports.includes(p)) z.ports = z.ports.filter((x) => x !== p);
+      else { group.forEach((o) => { o.ports = o.ports.filter((x) => x !== p); }); z.ports.push(p); }
+      dirty(kind);
+      renderGroup(kind);
+    };
+    chips.appendChild(b);
+  }
+  portBox.appendChild(chips);
+  ed.appendChild(portBox);
+
+  const v = vis[names[z.mode]] || full;
+  const tune = el("div", "inner two");
+  const cbox = el("div", "colors");
+  z.colors.forEach((c, ci) => {
+    if (!v.includes("color" + (ci + 1))) return;
+    const row = el("div", "color-row");
+    const pill = el("label", "color-pill");
+    const sw = el("div", "", c);
+    sw.style.setProperty("--c", c);
+    sw.style.color = luminance(c) > 0.55 ? "#111" : "#fff";
+    const inp = el("input");
+    inp.type = "color"; inp.value = c;
+    inp.oninput = () => { z.colors[ci] = inp.value; sw.textContent = inp.value; sw.style.setProperty("--c", inp.value); sw.style.color = luminance(inp.value) > 0.55 ? "#111" : "#fff"; changed(); };
+    pill.append(sw, inp);
+    row.append(el("span", "", colorNames[ci]), pill);
+    cbox.appendChild(row);
+  });
+  const sbox = el("div", "sliders");
+  sliders.forEach((s) => { if (v.includes(s[0])) sbox.appendChild(slider(z, s, changed)); });
+  if (cbox.children.length) tune.appendChild(cbox);
+  if (sbox.children.length) tune.appendChild(sbox);
+  if (tune.children.length === 1) tune.classList.remove("two");
+  if (tune.children.length) ed.appendChild(tune);
+}
+
+function luminance(h) {
+  const n = parseInt(h.slice(1), 16);
+  return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
 }
 
 function renderPlaylist() {
-  for (const id of ["intro", "steady"]) {
-    $(id).querySelectorAll("button").forEach((b) => b.classList.toggle("on", +b.dataset.v === st.data.playlist[id]));
-  }
+  for (const id of ["intro", "steady"]) $(id).querySelectorAll("button").forEach((b) => b.classList.toggle("on", +b.dataset.v === st.data.playlist[id]));
 }
 
-function renderLeds() {
+function portOwner(p) {
+  const i = st.data.canvases.findIndex((z) => z.ports.includes(p));
+  return i;
+}
+
+function renderPorts() {
   const g = $("ledGrid");
-  g.textContent = "";
+  g.replaceChildren();
   st.data.leds.forEach((n, p) => {
-    const row = document.createElement("div");
-    row.className = "port";
-    const s = document.createElement("span");
-    s.textContent = "Port " + (p + 1);
-    const inp = document.createElement("input");
+    const row = el("div", "port");
+    const ic = el("div", "port-icon");
+    const o = portOwner(p);
+    if (o >= 0) { row.style.setProperty("--zc", zoneColors[o % zoneColors.length]); row.style.setProperty("--zt", "#111"); }
+    ic.appendChild(icon("led"));
+    const txt = el("div");
+    txt.append(el("b", "", "Port " + (p + 1)), el("span", "", o >= 0 ? "Zone " + (o + 1) + " · " + (st.data.effects[st.data.canvases[o].mode] || "") : "Unused"));
+    const num = el("label", "num");
+    const inp = el("input");
     inp.type = "number"; inp.min = 0; inp.max = 256; inp.value = n;
-    inp.oninput = () => { st.data.leds[p] = Math.max(0, Math.min(256, +inp.value || 0)); };
-    row.append(s, inp);
+    inp.oninput = () => { st.data.leds[p] = Math.max(0, Math.min(256, +inp.value || 0)); dirty("leds"); renderDevice(); };
+    num.append(inp);
+    row.append(ic, txt, num);
     g.appendChild(row);
   });
 }
 
 function kv(host, pairs) {
-  host.textContent = "";
+  host.replaceChildren();
   for (const [k, v] of pairs) {
-    const row = document.createElement("div");
-    row.className = "kv";
-    const a = document.createElement("span"), b = document.createElement("span");
-    a.textContent = k; b.textContent = v;
-    row.append(a, b);
+    const row = el("div", "kv");
+    row.append(el("span", "", k), el("span", "", v));
     host.appendChild(row);
   }
 }
 
+function renderDevice() {
+  const d = st.data;
+  const lit = new Set(d.canvases.flatMap((z) => z.mode ? z.ports : []));
+  $("heroPorts").textContent = lit.size;
+  $("heroSub").textContent = "Firmware " + d.device.firmware + " · " + (d.mode[0] === 1 ? "running onboard effects" : d.mode[0] === 0 ? "PC control" : "mode " + d.mode[0]);
+  $("tLighting").textContent = d.canvases.length;
+  $("tStart").textContent = d.start.length;
+  $("tLeds").textContent = d.leds.reduce((a, b) => a + b, 0);
+  kv($("devInfo"), [["Model", "Nollie16"], ["Firmware", d.device.firmware], ["Serial", d.device.serial], ["USB", d.device.pid], ["Node", d.device.path]]);
+}
+
 async function load() {
   const r = await api.load();
-  if (!r.ok) {
-    setConn(false, r.error);
-    $("permCard").classList.remove("hidden");
-    return;
-  }
+  st.dirty.clear();
+  $("saveBtn").disabled = true;
+  if (!r.ok) { setConn(false, r.error); return; }
   st.data = r.data;
-  const d = st.data.device;
   $("version").textContent = "v" + st.data.version;
-  setConn(true, "fw " + d.firmware);
-  $("permCard").classList.add("hidden");
-  kv($("devInfo"), [["Model", "Nollie16"], ["Firmware", d.firmware], ["Serial", d.serial], ["USB", d.pid], ["Node", d.path]]);
-  renderZones(false);
-  renderZones(true);
+  setConn(true, "Nollie16 · fw " + st.data.device.firmware);
+  renderDevice();
+  renderGroup("canvases");
+  renderGroup("start");
   renderPlaylist();
-  renderLeds();
+  renderPorts();
+}
+
+async function save() {
+  const d = st.data;
+  const jobs = { canvases: () => api.writeCanvases(d.canvases), start: () => api.writeStart(d.start), leds: () => api.writeLeds(d.leds), playlist: () => api.writePlaylist(d.playlist.intro, d.playlist.steady) };
+  for (const k of [...st.dirty]) if (!ok(await jobs[k]())) return;
+  st.dirty.clear();
+  $("saveBtn").disabled = true;
+  toast("Saved");
+  load();
+}
+
+function newZone(start) {
+  return { mode: start ? 0 : 12, brightness: 100, step: 5, size: 10, delay: 0, colors: [st.prefs.accent, "#a78bfa", "#000000"], ports: [] };
 }
 
 function wire() {
-  document.querySelectorAll(".nav-item").forEach((b) => b.onclick = () => {
-    document.querySelectorAll(".nav-item").forEach((x) => x.classList.toggle("active", x === b));
-    document.querySelectorAll(".page").forEach((p) => p.classList.toggle("active", p.id === "page-" + b.dataset.page));
-  });
+  document.querySelectorAll(".nav-item").forEach((b) => b.onclick = () => go(b.dataset.page));
+  document.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => go(b.dataset.go));
   $("reloadBtn").onclick = load;
-  $("addCanvas").onclick = () => { if (!st.data) return; st.data.canvases.push(newZone(false)); renderZones(false); };
-  $("addStart").onclick = () => { if (!st.data) return; st.data.start.push(newZone(true)); renderZones(true); };
-  $("playStart").onclick = async () => { if (result(await api.playStartup())) toast("playing"); };
-  for (const id of ["intro", "steady"]) {
-    $(id).querySelectorAll("button").forEach((b) => b.onclick = async () => {
-      st.data.playlist[id] = +b.dataset.v;
-      renderPlaylist();
-      result(await api.writePlaylist(st.data.playlist.intro, st.data.playlist.steady));
-    });
+  $("saveBtn").onclick = save;
+  $("themeBtn").onclick = () => setPrefs({ theme: document.documentElement.dataset.theme === "dark" ? "light" : "dark" });
+  $("themeSeg").querySelectorAll("button").forEach((b) => b.onclick = () => setPrefs({ theme: b.dataset.v }));
+  accents.forEach((c) => {
+    const b = el("button", "acc");
+    b.dataset.v = c;
+    b.style.setProperty("--c", c);
+    b.onclick = () => setPrefs({ accent: c });
+    $("accents").appendChild(b);
+  });
+  for (const [btn, kind] of [["addCanvas", "canvases"], ["addStart", "start"]]) {
+    $(btn).onclick = () => {
+      if (!st.data) return;
+      st.data[kind].push(newZone(kind === "start"));
+      st.sel[kind] = st.data[kind].length - 1;
+      dirty(kind);
+      renderGroup(kind);
+    };
   }
-  $("saveLeds").onclick = async () => { if (result(await api.writeLeds(st.data.leds))) toast("saved"); };
-  $("rebootBtn").onclick = async () => { if (result(await api.reboot())) { toast("rebooting"); setTimeout(load, 3000); } };
+  $("playStart").onclick = async () => { if (st.dirty.size) await save(); if (ok(await api.playStartup())) toast("Playing"); };
+  for (const id of ["intro", "steady"]) {
+    $(id).querySelectorAll("button").forEach((b) => b.onclick = () => { st.data.playlist[id] = +b.dataset.v; renderPlaylist(); dirty("playlist"); });
+  }
+  $("rebootBtn").onclick = async () => { if (ok(await api.reboot())) { toast("Rebooting"); setTimeout(load, 3000); } };
+  matchMedia("(prefers-color-scheme: light)").addEventListener("change", applyTheme);
+  go("device");
+  applyTheme();
 }
 
 wire();
-window.addEventListener("pywebviewready", () => { api = window.pywebview.api; load(); });
+window.addEventListener("pywebviewready", async () => {
+  api = window.pywebview.api;
+  const [assets, prefs] = await Promise.all([api.assets(), api.prefs()]);
+  st.assets = assets;
+  Object.assign(st.prefs, prefs);
+  applyTheme();
+  if (assets.photo) $("devPhoto").src = assets.photo;
+  load();
+});

@@ -3,6 +3,7 @@ import base64, hashlib, json, os, sys, threading
 from . import __version__, proto
 
 webDir = os.path.join(os.path.dirname(__file__), "web")
+prefsPath = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "nollie", "prefs.json")
 
 
 class Api:
@@ -31,12 +32,36 @@ class Api:
     def load(self):
         def go(d):
             data = d.readAll()
+            data["mode"] = d.mode()
             data["device"] = {"firmware": d.firmware(), "serial": d.info["serial"], "path": d.info["path"], "pid": "%04x:%04x" % (d.info["vid"], d.info["pid"])}
             data["effects"] = proto.effects
             data["startEffects"] = proto.startEffects
             data["version"] = __version__
             return data
         return self._run(go)
+
+    def assets(self):
+        img = os.path.join(webDir, "img")
+        fx = {}
+        for n in proto.effects + proto.startEffects:
+            p = os.path.join(img, "fx", n.lower().replace(" ", "-") + ".jpg")
+            if os.path.isfile(p):
+                fx[n] = "data:image/jpeg;base64," + base64.b64encode(open(p, "rb").read()).decode()
+        photo = os.path.join(img, "nollie16.png")
+        return {"fx": fx, "photo": "data:image/png;base64," + base64.b64encode(open(photo, "rb").read()).decode() if os.path.isfile(photo) else ""}
+
+    def prefs(self):
+        try:
+            with open(prefsPath) as f:
+                p = json.load(f)
+            return {k: p[k] for k in ("theme", "accent") if isinstance(p.get(k), str) and len(p[k]) < 16}
+        except (OSError, ValueError):
+            return {}
+
+    def setPrefs(self, p):
+        os.makedirs(os.path.dirname(prefsPath), exist_ok=True)
+        with open(prefsPath, "w") as f:
+            json.dump({k: str(p.get(k, ""))[:16] for k in ("theme", "accent")}, f)
 
     def writeCanvases(self, group):
         return self._run(lambda d: d.writeGroup(False, clean(group)))
@@ -94,7 +119,7 @@ def page():
 
 def gui():
     import webview
-    webview.create_window("nollie", html=page(), js_api=Api(), width=1180, height=780, min_size=(960, 640), background_color="#0f1117", text_select=False)
+    webview.create_window("nollie", html=page(), js_api=Api(), width=1180, height=780, min_size=(960, 640), background_color="#111213", text_select=False)
     webview.start(gui="gtk", debug=False, private_mode=True)
 
 
