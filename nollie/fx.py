@@ -183,7 +183,7 @@ def smoother(t):
 def spring(t, k=1.0):
     if t <= 0:
         return 0.0
-    return 1 - math.exp(-t * 9 * k) * math.cos(t * 16 * k)
+    return 1 - math.exp(-t * 7 * k) * math.cos(t * 9 * k)
 
 
 def stackpop(t, x, port, n, c1, c2, rnd):
@@ -191,7 +191,7 @@ def stackpop(t, x, port, n, c1, c2, rnd):
     if t < pop:
         k = t / build
         slot = 0.82 / max(1, n - 1)
-        lt = (k - port * slot) * 4.2
+        lt = (k - port * slot) * 3.2
         if lt <= 0:
             return black
         v = spring(lt)
