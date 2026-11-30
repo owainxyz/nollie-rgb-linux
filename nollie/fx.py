@@ -180,20 +180,32 @@ def smoother(t):
     return t * t * t * (t * (t * 6 - 15) + 10)
 
 
+def spring(t, k=1.0):
+    if t <= 0:
+        return 0.0
+    return 1 - math.exp(-t * 9 * k) * math.cos(t * 16 * k)
+
+
 def stackpop(t, x, port, n, c1, c2, rnd):
-    build, swell, hold = 0.52, 0.68, 0.71
-    if t < build:
+    build, pop = 0.6, 0.62
+    if t < pop:
         k = t / build
-        slot = 0.55 / max(1, n - 1)
-        on = smoother((k - port * slot) / 0.45)
-        return scale(mix(c2, c1, on), on)
-    if t < swell:
-        w = smoother((t - build) / (swell - build))
-        return mix(c1, white, w)
-    if t < hold:
+        slot = 0.82 / max(1, n - 1)
+        lt = (k - port * slot) * 4.2
+        if lt <= 0:
+            return black
+        v = spring(lt)
+        flash = math.exp(-lt * 6)
+        rush = clamp01((t - (build - 0.08)) / 0.1) ** 2
+        c = mix(mix(c1, c2, flash * 0.6), white, rush * 0.25)
+        return scale(c, clamp01(v * (1 + 0.35 * rush)))
+    k = (t - pop) / (1 - pop)
+    if k < 0.04:
         return white
-    k = (t - hold) / (1 - hold)
-    return scale(white, clamp01(1 - k) ** (1 / gamma))
+    k = (k - 0.04) / 0.96
+    v = math.exp(-k * 3.2) * (1 - k) ** 0.7
+    v = 0 if v < 0.012 else v
+    return scale(white, v ** (1 / gamma))
 
 
 effects = {
