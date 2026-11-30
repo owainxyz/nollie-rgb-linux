@@ -80,11 +80,48 @@ function setPrefs(p) {
   if (api) api.setPrefs(st.prefs);
 }
 
+let current = null;
+function moveInd(animate = true) {
+  const a = document.querySelector(".nav-item.active"), ind = document.querySelector(".nav-ind");
+  if (!a || !ind) return;
+  const sb = document.querySelector(".sidebar").getBoundingClientRect(), r = a.getBoundingClientRect();
+  if (!animate) ind.style.transition = "none";
+  ind.style.transform = `translateY(${r.top - sb.top}px)`;
+  ind.style.height = r.height + "px";
+  if (animate) { ind.classList.remove("squash"); void ind.offsetWidth; ind.classList.add("squash"); }
+  else requestAnimationFrame(() => { ind.style.transition = ""; });
+}
+
+function stagger(root) {
+  root.querySelectorAll(".panel, .tile, .hero, .port").forEach((e, i) => e.style.setProperty("--n", i));
+}
+
 function go(page) {
+  if (page === current) return;
+  const first = current === null;
+  current = page;
   document.querySelectorAll(".nav-item").forEach((x) => x.classList.toggle("active", x.dataset.page === page));
   document.querySelectorAll(".page").forEach((p) => p.classList.toggle("active", p.id === "page-" + page));
-  $("title").textContent = pages[page][0];
-  $("subtitle").textContent = pages[page][1];
+  stagger($("page-" + page));
+  moveInd(!first);
+  const h = $("header");
+  if (first) { $("title").textContent = pages[page][0]; $("subtitle").textContent = pages[page][1]; return; }
+  h.classList.add("swap");
+  setTimeout(() => { $("title").textContent = pages[page][0]; $("subtitle").textContent = pages[page][1]; h.classList.remove("swap"); }, 160);
+}
+
+function ripple(e) {
+  const t = e.target.closest("button, .zone-item, .fx, .chip, .tile, .acc, .color-pill");
+  if (!t || t.disabled) return;
+  t.classList.add("rip");
+  const r = t.getBoundingClientRect(), size = Math.max(r.width, r.height) * 2.2;
+  const d = document.createElement("span");
+  d.className = "ripple";
+  d.style.width = d.style.height = size + "px";
+  d.style.left = e.clientX - r.left - size / 2 + "px";
+  d.style.top = e.clientY - r.top - size / 2 + "px";
+  t.appendChild(d);
+  setTimeout(() => d.remove(), 600);
 }
 
 function fxImg(name) {
@@ -131,6 +168,7 @@ function renderGroup(kind) {
 
   ed.replaceChildren();
   ed.classList.toggle("hidden", !group.length);
+  if (renderGroup.last !== kind + ziKey(kind)) { ed.classList.remove("fade-in"); void ed.offsetWidth; ed.classList.add("fade-in"); renderGroup.last = kind + ziKey(kind); }
   if (!group.length) return;
   const zi = st.sel[kind], z = group[zi];
   const zc = zoneColors[zi % zoneColors.length];
@@ -213,6 +251,8 @@ function renderGroup(kind) {
   if (tune.children.length === 1) tune.classList.remove("two");
   if (tune.children.length) ed.appendChild(tune);
 }
+
+function ziKey(kind) { return ":" + st.sel[kind]; }
 
 function luminance(h) {
   const n = parseInt(h.slice(1), 16);
@@ -301,7 +341,12 @@ function newZone(start) {
 function wire() {
   document.querySelectorAll(".nav-item").forEach((b) => b.onclick = () => go(b.dataset.page));
   document.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => go(b.dataset.go));
-  $("reloadBtn").onclick = load;
+  $("reloadBtn").onclick = () => { const b = $("reloadBtn"); b.classList.remove("spin"); void b.offsetWidth; b.classList.add("spin"); load(); };
+  document.addEventListener("pointerdown", ripple);
+  const ind = document.createElement("div");
+  ind.className = "nav-ind";
+  document.querySelector(".sidebar").prepend(ind);
+  addEventListener("resize", () => moveInd(false));
   $("saveBtn").onclick = save;
   $("themeBtn").onclick = () => setPrefs({ theme: document.documentElement.dataset.theme === "dark" ? "light" : "dark" });
   $("themeSeg").querySelectorAll("button").forEach((b) => b.onclick = () => setPrefs({ theme: b.dataset.v }));
