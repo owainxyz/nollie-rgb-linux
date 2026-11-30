@@ -24,7 +24,7 @@ const pages = {
 };
 
 let api = null;
-const st = { data: null, assets: { fx: {} }, prefs: { theme: "system", accent: accents[0], warmth: 50 }, dirty: new Set(), sel: { canvases: 0, start: 0 } };
+const st = { data: null, assets: { fx: {} }, prefs: { theme: "system", accent: accents[0], warmth: 25 }, dirty: new Set(), sel: { canvases: 0, start: 0 } };
 
 function icon(name, cls = "i") {
   const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -155,7 +155,7 @@ function smooth(inp) {
   inp.addEventListener("input", () => { if (inp.matches(":active")) inp.classList.add("drag"); });
 }
 
-const custom = { sel: "stackpop", c1: "#ff6a1a", c2: "#ffb35c", secs: 3, list: [], previews: {}, canvases: {}, frame: 0 };
+const custom = { sel: "stackpop", c1: "#ff8c42", c2: "#ffd6a8", secs: 3, list: [], previews: {}, canvases: {}, frame: 0 };
 
 function drawRing(g, cx, cy, rad, colors, off, n) {
   for (let i = 0; i < n; i++) {

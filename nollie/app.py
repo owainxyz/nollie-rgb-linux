@@ -55,7 +55,7 @@ class Api:
 
     def _warmth(self):
         try:
-            return clamp(self.prefs().get("warmth", 50), 0, 100)
+            return clamp(self.prefs().get("warmth", 25), 0, 100)
         except (TypeError, ValueError):
             return 50
 
@@ -74,7 +74,7 @@ class Api:
         os.makedirs(os.path.dirname(prefsPath), exist_ok=True)
         with open(prefsPath, "w") as f:
             out = {k: str(p.get(k, ""))[:16] for k in ("theme", "accent")}
-            out["warmth"] = clamp(p.get("warmth", 50), 0, 100)
+            out["warmth"] = clamp(p.get("warmth", 25), 0, 100)
             json.dump(out, f)
 
     def customEffects(self):

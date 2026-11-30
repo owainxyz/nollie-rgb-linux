@@ -1,7 +1,7 @@
 import colorsys, math, random
 
-fps = 60
-gamma = 2.0
+fps = 40
+gamma = 1.6
 
 
 def hexRgb(h):
@@ -126,12 +126,12 @@ def popFade(t, at):
         return white
     k = (lt - 0.06) / 0.94
     glow = math.exp(-k * 4.2) * (1 - k) ** 1.5
-    return mix(scale((1.0, 0.82, 0.6), glow), scale(white, glow), glow)
+    return scale(white, glow)
 
 
 def dip(t, at, c):
     d = (at - t) / 0.05
-    return scale(c, 0.25 + 0.75 * clamp01(d)) if 0 <= d < 1 else c
+    return scale(c, 0.55 + 0.45 * ease(d)) if 0 <= d < 1 else c
 
 
 def buildpop(t, x, port, n, c1, c2, rnd):
