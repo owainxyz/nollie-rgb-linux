@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en" data-theme="dark" style="color-scheme: dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nollie</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-title">nollie</div>
+      <div class="brand-subtitle" id="version"></div>
+    </div>
+    <nav class="nav">
+      <button class="nav-item active" data-page="lighting"><svg class="i" viewBox="0 0 24 24"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2Z"/></svg><span>Lighting</span></button>
+      <button class="nav-item" data-page="startup"><svg class="i" viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg><span>Startup</span></button>
+      <button class="nav-item" data-page="ports"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 11h.01M11 11h.01M15 11h.01M7 14h10"/></svg><span>Ports</span></button>
+      <button class="nav-item" data-page="device"><svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2M15 20v2M2 15h2M2 9h2M20 15h2M20 9h2M9 2v2M9 20v2"/></svg><span>Device</span></button>
+    </nav>
+    <div class="footer">
+      <div class="conn-row">
+        <div class="conn"><span class="dot" id="dot"></span><span id="connText">Nollie16</span></div>
+        <button class="icon-btn small-btn" id="reloadBtn" title="Reload"><svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></button>
+      </div>
+      <div class="device-count" id="connSub"></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <section class="page active" id="page-lighting">
+      <header class="page-header">
+        <div><h1>Lighting</h1></div>
+        <div class="actions">
+          <button class="btn" id="addCanvas"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Zone</button>
+        </div>
+      </header>
+      <div class="zones" id="canvases"></div>
+    </section>
+
+    <section class="page" id="page-startup">
+      <header class="page-header">
+        <div><h1>Startup</h1></div>
+        <div class="actions">
+          <button class="btn" id="addStart"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Zone</button>
+          <button class="btn primary" id="playStart"><svg class="i" viewBox="0 0 24 24"><path d="m6 3 14 9-14 9V3Z"/></svg>Play</button>
+        </div>
+      </header>
+      <div class="card playlist">
+        <div class="field">
+          <label>On boot</label>
+          <div class="seg" id="intro"><button data-v="0">Startup effect</button><button data-v="1">None</button><button data-v="2">Uploaded sequence</button></div>
+        </div>
+        <div class="field">
+          <label>Then</label>
+          <div class="seg" id="steady"><button data-v="0">Lighting</button><button data-v="1">Uploaded sequence</button></div>
+        </div>
+      </div>
+      <div class="zones" id="start"></div>
+    </section>
+
+    <section class="page" id="page-ports">
+      <header class="page-header">
+        <div><h1>Ports</h1></div>
+        <div class="actions"><button class="btn primary" id="saveLeds">Save</button></div>
+      </header>
+      <div class="card"><div class="port-grid" id="ledGrid"></div></div>
+    </section>
+
+    <section class="page" id="page-device">
+      <header class="page-header">
+        <div><h1>Device</h1></div>
+        <div class="actions"><button class="btn" id="rebootBtn">Reboot</button></div>
+      </header>
+      <div class="cards-2">
+        <div class="card"><div class="card-head"><h2>Info</h2></div><div id="devInfo"></div></div>
+        <div class="card" id="permCard">
+          <div class="card-head"><h2>Access</h2></div>
+          <pre class="code">KERNEL=="hidraw*", ATTRS{idVendor}=="16d5", ATTRS{idProduct}=="2a16", MODE="0660", TAG+="uaccess"</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<template id="zoneTpl">
+  <div class="card zone">
+    <div class="card-head">
+      <div class="zone-title"><span class="swatch"></span><h2 class="zname"></h2></div>
+      <button class="icon-btn del" title="Remove"><svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></button>
+    </div>
+    <div class="zone-grid">
+      <div>
+        <div class="field"><label>Effect</label><select class="effect"></select></div>
+        <div class="field"><label>Ports</label><div class="chips"></div></div>
+        <div class="field colors-field"><label>Colours</label><div class="swatches"></div></div>
+      </div>
+      <div class="sliders"></div>
+    </div>
+  </div>
+</template>
+<div class="toasts" id="toasts"></div>
+<script src="app.js"></script>
+</body>
+</html>

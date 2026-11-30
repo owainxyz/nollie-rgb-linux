@@ -1,0 +1,119 @@
+import base64, hashlib, json, os, sys, threading
+
+from . import __version__, proto
+
+webDir = os.path.join(os.path.dirname(__file__), "web")
+
+
+class Api:
+    def __init__(self):
+        self._dev = None
+        self._lock = threading.Lock()
+
+    def _device(self):
+        if self._dev is None:
+            self._dev = proto.Nollie()
+        return self._dev
+
+    def _run(self, fn):
+        with self._lock:
+            try:
+                return {"ok": True, "data": fn(self._device())}
+            except (proto.NollieError, OSError) as e:
+                if self._dev:
+                    try:
+                        self._dev.close()
+                    except OSError:
+                        pass
+                self._dev = None
+                return {"ok": False, "error": str(e)}
+
+    def load(self):
+        def go(d):
+            data = d.readAll()
+            data["device"] = {"firmware": d.firmware(), "serial": d.info["serial"], "path": d.info["path"], "pid": "%04x:%04x" % (d.info["vid"], d.info["pid"])}
+            data["effects"] = proto.effects
+            data["startEffects"] = proto.startEffects
+            data["version"] = __version__
+            return data
+        return self._run(go)
+
+    def writeCanvases(self, group):
+        return self._run(lambda d: d.writeGroup(False, clean(group)))
+
+    def writeStart(self, group):
+        return self._run(lambda d: d.writeGroup(True, clean(group)))
+
+    def writeLeds(self, leds):
+        return self._run(lambda d: d.writeLeds(leds[:proto.channels]))
+
+    def writePlaylist(self, intro, steady):
+        return self._run(lambda d: d.writePlaylist(int(intro) % 3, int(steady) % 2))
+
+    def playStartup(self):
+        return self._run(lambda d: d.playStartup())
+
+    def reboot(self):
+        return self._run(lambda d: d.reboot())
+
+
+def clamp(v, lo, hi):
+    return max(lo, min(hi, int(v)))
+
+
+def clean(group):
+    out = []
+    for c in group[:proto.maxCanvases]:
+        cols = [x if isinstance(x, str) and len(x) == 7 and x[0] == "#" else "#000000" for x in c.get("colors", [])[:3]]
+        out.append({
+            "mode": clamp(c.get("mode", 0), 0, 255),
+            "brightness": clamp(c.get("brightness", 100), 0, 100),
+            "step": clamp(c.get("step", 5), 1, 10),
+            "size": clamp(c.get("size", 10), 0, 50),
+            "delay": clamp(c.get("delay", 0), 0, 8),
+            "vmap": clamp(c.get("vmap", 0), 0, 255),
+            "colors": (cols + ["#000000"] * 3)[:3],
+            "ports": sorted({clamp(p, 0, proto.channels - 1) for p in c.get("ports", [])}),
+        })
+    return out
+
+
+def page():
+    def read(name):
+        with open(os.path.join(webDir, name), encoding="utf-8") as f:
+            return f.read()
+
+    script = read("app.js")
+    h = base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+    csp = f"default-src 'none'; script-src 'sha256-{h}' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'"
+    html = read("index.html")
+    html = html.replace('<meta charset="utf-8">', f'<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="{csp}">', 1)
+    html = html.replace('<link rel="stylesheet" href="style.css">', "<style>" + read("style.css") + "</style>", 1)
+    return html.replace('<script src="app.js"></script>', "<script>" + script + "</script>", 1)
+
+
+def gui():
+    import webview
+    webview.create_window("nollie", html=page(), js_api=Api(), width=1180, height=780, min_size=(960, 640), background_color="#0f1117", text_select=False)
+    webview.start(gui="gtk", debug=False, private_mode=True)
+
+
+def main():
+    args = sys.argv[1:]
+    if args and args[0] in ("-h", "--help"):
+        print("usage: nollie [--dump | --startup | --reboot]")
+    elif args and args[0] in ("-V", "--version"):
+        print(__version__)
+    elif args and args[0] in ("--dump", "--startup", "--reboot"):
+        try:
+            d = proto.Nollie()
+            if args[0] == "--dump":
+                print(json.dumps(d.readAll(), indent=1))
+            elif args[0] == "--startup":
+                d.playStartup()
+            else:
+                d.reboot()
+        except proto.NollieError as e:
+            sys.exit(str(e))
+    else:
+        gui()

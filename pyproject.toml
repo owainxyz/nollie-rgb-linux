@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nollie"
+version = "0.1.0"
+description = "Onboard and startup lighting for the Nollie16"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = ["PyGObject", "pywebview"]
+
+[project.scripts]
+nollie = "nollie.app:main"
+
+[tool.setuptools]
+packages = ["nollie"]
+
+[tool.setuptools.package-data]
+nollie = ["web/*"]

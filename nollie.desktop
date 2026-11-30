@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=nollie
+Comment=Nollie16 lighting
+Exec=nollie
+Icon=nollie
+Terminal=false
+Categories=Utility;Settings;HardwareSettings;
