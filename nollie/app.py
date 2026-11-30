@@ -119,7 +119,7 @@ def page():
 
 def gui():
     import webview
-    webview.create_window("nollie", html=page(), js_api=Api(), width=1180, height=780, min_size=(960, 640), background_color="#111213", text_select=False)
+    webview.create_window("nollie", html=page(), js_api=Api(), width=1180, height=780, min_size=(960, 640), maximized=True, background_color="#111213", text_select=False)
     webview.start(gui="gtk", debug=False, private_mode=True)
 
 
