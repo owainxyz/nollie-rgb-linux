@@ -1,6 +1,7 @@
 import colorsys, math, random
 
-fps = 30
+fps = 60
+gamma = 2.0
 
 
 def hexRgb(h):
@@ -120,7 +121,17 @@ def glitch(t, x, port, n, c1, c2, rnd):
 
 
 def popFade(t, at):
-    return scale(white, math.exp(-(t - at) * 7 / (1 - at)) * (1 - ease((t - at) / (1 - at))) ** 0.5)
+    lt = (t - at) / (1 - at)
+    if lt < 0.06:
+        return white
+    k = (lt - 0.06) / 0.94
+    glow = math.exp(-k * 4.2) * (1 - k) ** 1.5
+    return mix(scale((1.0, 0.82, 0.6), glow), scale(white, glow), glow)
+
+
+def dip(t, at, c):
+    d = (at - t) / 0.05
+    return scale(c, 0.25 + 0.75 * clamp01(d)) if 0 <= d < 1 else c
 
 
 def buildpop(t, x, port, n, c1, c2, rnd):
@@ -131,7 +142,7 @@ def buildpop(t, x, port, n, c1, c2, rnd):
     level = k ** 2.2
     flick = 1 - 0.35 * k * rnd[(int(t * fps) * 17 + port * 5 + int(x * 40)) % len(rnd)]
     shimmer = 0.85 + 0.15 * math.sin(x * 18 - t * 40)
-    return scale(mix(c1, c2, k ** 3), level * flick * shimmer)
+    return dip(t, at, scale(mix(c1, c2, k ** 3), level * flick * shimmer))
 
 
 def supernova(t, x, port, n, c1, c2, rnd):
@@ -160,11 +171,11 @@ def charge(t, x, port, n, c1, c2, rnd):
         return black
     edge = math.exp(-(fill - x) * 25)
     pulse = 0.75 + 0.25 * math.sin(t * 60) * k
-    return mix(scale(mix(c1, c2, x), pulse), white, edge * 0.7)
+    return dip(t, at, mix(scale(mix(c1, c2, x), pulse), white, edge * 0.7))
 
 
 def stackpop(t, x, port, n, c1, c2, rnd):
-    at = 0.76
+    at = 0.66
     if t >= at:
         return popFade(t, at)
     k = t / at
@@ -177,8 +188,8 @@ def stackpop(t, x, port, n, c1, c2, rnd):
     if x > head:
         return black
     spark = math.exp(-(head - x) * 16) * (1 - on)
-    swell = 1 + 0.25 * max(0, k - 0.85) / 0.15
-    return mix(scale(c1, on * min(1, swell)), mix(c2, white, 0.5), spark)
+    swell = 0.8 + 0.2 * on
+    return dip(t, at, mix(scale(c1, on * swell), mix(c2, white, 0.5), spark))
 
 
 effects = {
@@ -202,7 +213,7 @@ def warmGains(warmth):
     return 1.0, 1 - 0.12 * w, 1 - 0.42 * w
 
 
-def render(name, c1, c2, seconds, ports, hold=0.6, order="grb", warmth=0):
+def render(name, c1, c2, seconds, ports, hold=0.3, order="grb", warmth=0):
     fn = effects[name][1]
     gr, gg, gb = warmGains(warmth)
     a, b = hexRgb(c1), hexRgb(c2)
@@ -219,8 +230,8 @@ def render(name, c1, c2, seconds, ports, hold=0.6, order="grb", warmth=0):
             for led in range(cnt):
                 x = led / max(1, cnt - 1)
                 r, g, bl = fn(t, x, i, len(lit), a, b, rnd)
-                r, g, bl = r * gr, g * gg, bl * gb
-                r, g, bl = int(clamp01(r) * 255), int(clamp01(g) * 255), int(clamp01(bl) * 255)
+                r, g, bl = clamp01(r) ** gamma * gr, clamp01(g) ** gamma * gg, clamp01(bl) ** gamma * gb
+                r, g, bl = round(r * 255), round(g * 255), round(bl * 255)
                 buf += bytes((g, r, bl)) if order == "grb" else bytes((r, g, bl))
         frames.append(bytes(buf))
     return frames
@@ -232,7 +243,7 @@ def preview(name, c1, c2, seconds, leds=24, ports=3):
     rnd = [random.Random(i * 7919).random() for i in range(4096)]
     anim = max(1, int(seconds * fps))
     out = []
-    for f in range(anim + int(0.6 * fps)):
+    for f in range(anim + int(0.3 * fps)):
         t = min(1.0, f / anim)
         frame = []
         for p in range(ports):

@@ -174,12 +174,12 @@ function tick() {
     const fr = custom.previews[id];
     if (!fr || !fr.length) continue;
     const g = cv.getContext("2d"), w = cv.width, h = cv.height;
-    const pause = 18, idx = custom.frame % (fr.length + pause);
+    const pause = 36, idx = custom.frame % (fr.length + pause);
     const colors = fr[Math.min(idx, fr.length - 1)];
     g.clearRect(0, 0, w, h);
     for (let p = 0; p < 3; p++) drawRing(g, w * (p + 0.5) / 3, h / 2, h * 0.32, colors, p * 24, 24);
   }
-  setTimeout(() => requestAnimationFrame(tick), 1000 / 30);
+  requestAnimationFrame(tick);
 }
 
 async function loadPreviews(only) {
