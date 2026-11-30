@@ -1,7 +1,7 @@
 import colorsys, math, random
 
 fps = 60
-gamma = 1.8
+gamma = 1.6
 
 
 def hexRgb(h):
@@ -122,16 +122,15 @@ def glitch(t, x, port, n, c1, c2, rnd):
 
 def popFade(t, at):
     lt = (t - at) / (1 - at)
-    if lt < 0.06:
+    if lt < 0.05:
         return white
-    k = (lt - 0.06) / 0.94
-    glow = math.exp(-k * 4.2) * (1 - k) ** 1.5
-    return scale(white, glow)
+    k = (lt - 0.05) / 0.95
+    return scale(white, (1 - ease(k)) ** 1.4)
 
 
 def dip(t, at, c):
-    d = (at - t) / 0.05
-    return scale(c, 0.55 + 0.45 * ease(d)) if 0 <= d < 1 else c
+    d = (at - t) / 0.08
+    return mix(c, white, ease(1 - d) * 0.35) if 0 <= d < 1 else c
 
 
 def buildpop(t, x, port, n, c1, c2, rnd):
@@ -175,7 +174,7 @@ def charge(t, x, port, n, c1, c2, rnd):
 
 
 def stackpop(t, x, port, n, c1, c2, rnd):
-    at = 0.66
+    at = 0.6
     if t >= at:
         return popFade(t, at)
     k = t / at
@@ -217,25 +216,16 @@ def render(name, c1, c2, seconds, ports, hold=0.3, order="grb", warmth=0):
     total = max(1, int((seconds + hold) * fps))
     anim = max(1, int(seconds * fps))
     lit = [p for p, cnt in enumerate(ports) if cnt]
-    err = [0.0] * (sum(ports[p] for p in lit) * 3)
     frames = []
     for f in range(total):
         t = min(1.0, f / anim)
         buf = bytearray()
-        e = 0
         for i, p in enumerate(lit):
             cnt = ports[p]
             for led in range(cnt):
                 x = led / max(1, cnt - 1)
                 r, g, bl = fn(t, x, i, len(lit), a, b, rnd)
-                out = []
-                for v in (clamp01(r) ** gamma * gr, clamp01(g) ** gamma * gg, clamp01(bl) ** gamma * gb):
-                    want = v * 255 + err[e]
-                    q = max(0, min(255, int(want + 0.5)))
-                    err[e] = want - q
-                    out.append(q)
-                    e += 1
-                r, g, bl = out
+                r, g, bl = (round(clamp01(v) ** gamma * k * 255) for v, k in ((r, gr), (g, gg), (bl, gb)))
                 buf += bytes((g, r, bl)) if order == "grb" else bytes((r, g, bl))
         frames.append(bytes(buf))
     return frames
