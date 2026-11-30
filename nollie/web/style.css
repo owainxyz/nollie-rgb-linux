@@ -257,3 +257,6 @@ input[type=range]:active::-webkit-slider-thumb { transform: scale(1.18); box-sha
 .bar.on { opacity: 1; }
 .bar div { height: 100%; width: 0; background: var(--primary); border-radius: 3px; transition: width 0.25s cubic-bezier(0.2, 0, 0, 1); }
 @media (max-width: 1250px) { .custom-tune { grid-template-columns: 1fr; } }
+.port .round { width: 40px; height: 40px; flex-shrink: 0; }
+.port .round .i { width: 18px; height: 18px; }
+.port.ident { box-shadow: 0 0 0 2px var(--primary); }

@@ -382,7 +382,18 @@ function renderPorts() {
     inp.type = "number"; inp.min = 0; inp.max = 256; inp.value = n;
     inp.oninput = () => { st.data.leds[p] = Math.max(0, Math.min(256, +inp.value || 0)); dirty("leds"); renderDevice(); };
     num.append(inp);
-    row.append(ic, txt, num);
+    const idb = el("button", "round");
+    idb.title = "Identify";
+    idb.appendChild(icon("led"));
+    idb.onclick = async () => {
+      if (!ok(await api.identify(p))) return;
+      document.querySelectorAll(".port.ident").forEach((x) => x.classList.remove("ident"));
+      row.classList.add("ident");
+      toast("Port " + (p + 1) + ": count to where it stops, red = every 10th");
+      clearTimeout(st.idt);
+      st.idt = setTimeout(() => { row.classList.remove("ident"); api.endIdentify(); }, 20000);
+    };
+    row.append(ic, txt, num, idb);
     g.appendChild(row);
   });
 }

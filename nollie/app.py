@@ -88,7 +88,7 @@ class Api:
     def uploadCustom(self, name, c1, c2, seconds, leds):
         if name not in fx.effects or self._job["state"] == "busy":
             return {"ok": False, "error": "busy"}
-        ports = [clamp(n, 0, proto.maxLeds) for n in leds[:proto.channels]]
+        ports = [clamp(n, 0, 128) for n in leds[:proto.channels]]
         self._job = {"state": "busy", "progress": 0, "error": ""}
 
         def work():
@@ -110,6 +110,16 @@ class Api:
 
     def job(self):
         return self._job
+
+    def identify(self, port):
+        def go(d):
+            for _ in range(3):
+                d.identify(clamp(port, 0, proto.channels - 1))
+                time.sleep(0.05)
+        return self._run(go)
+
+    def endIdentify(self):
+        return self._run(lambda d: d.hardwareMode())
 
     def playSequence(self):
         return self._run(lambda d: d.fseqPlay(False))

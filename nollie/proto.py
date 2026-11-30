@@ -261,6 +261,21 @@ class Nollie(FlashMixin):
     def writePlaylist(self, intro, steady):
         self.send([setEffect, 19, intro, steady])
 
+    def streamPort(self, port, grb):
+        n = len(grb) // 3
+        self.send([portHw[port], 1, n >> 8, n & 255] + list(grb))
+
+    def identify(self, port):
+        grb = []
+        for i in range(maxLeds):
+            if (i + 1) % 10 == 0:
+                grb += [0, 255, 0]
+            elif (i + 1) % 5 == 0:
+                grb += [120, 120, 120]
+            else:
+                grb += [40, 90, 0]
+        self.streamPort(port, grb)
+
     def hardwareMode(self):
         self.send([setEffect, 1, 1])
 

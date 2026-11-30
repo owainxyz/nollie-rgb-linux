@@ -179,17 +179,13 @@ def stackpop(t, x, port, n, c1, c2, rnd):
     if t >= at:
         return popFade(t, at)
     k = t / at
-    slot = 0.92 / max(1, n)
-    lt = (k - port * slot) / (slot * 1.6)
+    slot = 0.9 / max(1, n)
+    lt = (k - port * slot) / (slot * 2.2)
     if lt <= 0:
         return black
     on = ease(lt)
-    head = on * 1.15
-    if x > head:
-        return black
-    spark = math.exp(-(head - x) * 16) * (1 - on)
-    swell = 0.8 + 0.2 * on
-    return dip(t, at, mix(scale(c1, on * swell), mix(c2, white, 0.5), spark))
+    warm = mix(c2, c1, ease(lt * 0.8))
+    return dip(t, at, scale(warm, on))
 
 
 effects = {
