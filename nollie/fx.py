@@ -163,7 +163,26 @@ def charge(t, x, port, n, c1, c2, rnd):
     return mix(scale(mix(c1, c2, x), pulse), white, edge * 0.7)
 
 
+def stackpop(t, x, port, n, c1, c2, rnd):
+    at = 0.76
+    if t >= at:
+        return popFade(t, at)
+    k = t / at
+    slot = 0.92 / max(1, n)
+    lt = (k - port * slot) / (slot * 1.6)
+    if lt <= 0:
+        return black
+    on = ease(lt)
+    head = on * 1.15
+    if x > head:
+        return black
+    spark = math.exp(-(head - x) * 16) * (1 - on)
+    swell = 1 + 0.25 * max(0, k - 0.85) / 0.15
+    return mix(scale(c1, on * min(1, swell)), mix(c2, white, 0.5), spark)
+
+
 effects = {
+    "stackpop": ("One by one", stackpop),
     "buildpop": ("Build & pop", buildpop),
     "supernova": ("Supernova", supernova),
     "charge": ("Charge & pop", charge),

@@ -155,7 +155,7 @@ function smooth(inp) {
   inp.addEventListener("input", () => { if (inp.matches(":active")) inp.classList.add("drag"); });
 }
 
-const custom = { sel: "ignite", c1: null, c2: "#ffffff", secs: 3, list: [], previews: {}, canvases: {}, frame: 0 };
+const custom = { sel: "stackpop", c1: "#ff6a1a", c2: "#ffb35c", secs: 3, list: [], previews: {}, canvases: {}, frame: 0 };
 
 function drawRing(g, cx, cy, rad, colors, off, n) {
   for (let i = 0; i < n; i++) {
@@ -496,7 +496,6 @@ window.addEventListener("pywebviewready", async () => {
   applyTheme();
   if (assets.photo) $("devPhoto").src = assets.photo;
   load();
-  custom.c1 = st.prefs.accent;
   st.paintWarm();
   custom.list = await api.customEffects();
   renderCustom();
