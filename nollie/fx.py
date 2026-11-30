@@ -175,18 +175,25 @@ def charge(t, x, port, n, c1, c2, rnd):
     return dip(t, at, mix(scale(mix(c1, c2, x), pulse), white, edge * 0.7))
 
 
+def smoother(t):
+    t = clamp01(t)
+    return t * t * t * (t * (t * 6 - 15) + 10)
+
+
 def stackpop(t, x, port, n, c1, c2, rnd):
-    at = 0.6
-    if t >= at:
-        return popFade(t, at)
-    k = t / at
-    slot = 0.9 / max(1, n)
-    lt = (k - port * slot) / (slot * 2.2)
-    if lt <= 0:
-        return black
-    on = ease(lt)
-    warm = mix(c2, c1, ease(lt * 0.8))
-    return dip(t, at, scale(warm, on))
+    build, swell, hold = 0.52, 0.68, 0.71
+    if t < build:
+        k = t / build
+        slot = 0.55 / max(1, n - 1)
+        on = smoother((k - port * slot) / 0.45)
+        return scale(mix(c2, c1, on), on)
+    if t < swell:
+        w = smoother((t - build) / (swell - build))
+        return mix(c1, white, w)
+    if t < hold:
+        return white
+    k = (t - hold) / (1 - hold)
+    return scale(white, clamp01(1 - k) ** (1 / gamma))
 
 
 effects = {

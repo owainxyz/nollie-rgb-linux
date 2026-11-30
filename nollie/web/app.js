@@ -155,7 +155,7 @@ function smooth(inp) {
   inp.addEventListener("input", () => { if (inp.matches(":active")) inp.classList.add("drag"); });
 }
 
-const custom = { sel: "stackpop", c1: "#ff8c42", c2: "#ffd6a8", secs: 3, list: [], previews: {}, canvases: {}, frame: 0 };
+const custom = { secs: 6, sel: "stackpop", c1: "#ff8c42", c2: "#ffd6a8", list: [], previews: {}, canvases: {}, frame: 0 };
 
 function drawRing(g, cx, cy, rad, colors, off, n) {
   for (let i = 0; i < n; i++) {
