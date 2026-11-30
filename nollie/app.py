@@ -1,6 +1,6 @@
-import base64, hashlib, json, os, sys, threading
+import base64, hashlib, json, os, sys, threading, time
 
-from . import __version__, proto
+from . import __version__, fx, proto
 
 webDir = os.path.join(os.path.dirname(__file__), "web")
 prefsPath = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "nollie", "prefs.json")
@@ -10,6 +10,7 @@ class Api:
     def __init__(self):
         self._dev = None
         self._lock = threading.Lock()
+        self._job = {"state": "idle", "progress": 0, "error": ""}
 
     def _device(self):
         if self._dev is None:
@@ -63,6 +64,43 @@ class Api:
         with open(prefsPath, "w") as f:
             json.dump({k: str(p.get(k, ""))[:16] for k in ("theme", "accent")}, f)
 
+    def customEffects(self):
+        return [{"id": k, "name": v[0]} for k, v in fx.effects.items()]
+
+    def preview(self, name, c1, c2, seconds):
+        if name not in fx.effects:
+            return []
+        return fx.preview(name, safeHex(c1), safeHex(c2), clampF(seconds, 1, 8))
+
+    def uploadCustom(self, name, c1, c2, seconds, leds):
+        if name not in fx.effects or self._job["state"] == "busy":
+            return {"ok": False, "error": "busy"}
+        ports = [clamp(n, 0, proto.maxLeds) for n in leds[:proto.channels]]
+        self._job = {"state": "busy", "progress": 0, "error": ""}
+
+        def work():
+            try:
+                frames = fx.render(name, safeHex(c1), safeHex(c2), clampF(seconds, 1, 8), ports)
+
+                def go(d):
+                    d.fseqStop()
+                    d.uploadSequence(frames, round(1000 / fx.fps), ports, lambda p: self._job.update(progress=p))
+                    d.writePlaylist(2, 0)
+                    time.sleep(0.3)
+                    d.fseqPlay(False)
+                r = self._run(go)
+                self._job = {"state": "done" if r["ok"] else "error", "progress": 1, "error": r.get("error", "")}
+            except Exception as e:
+                self._job = {"state": "error", "progress": 0, "error": str(e)}
+        threading.Thread(target=work, daemon=True).start()
+        return {"ok": True}
+
+    def job(self):
+        return self._job
+
+    def playSequence(self):
+        return self._run(lambda d: d.fseqPlay(False))
+
     def writeCanvases(self, group):
         return self._run(lambda d: d.writeGroup(False, clean(group)))
 
@@ -80,6 +118,14 @@ class Api:
 
     def reboot(self):
         return self._run(lambda d: d.reboot())
+
+
+def safeHex(h):
+    return h if isinstance(h, str) and len(h) == 7 and h[0] == "#" and all(c in "0123456789abcdefABCDEF" for c in h[1:]) else "#ffffff"
+
+
+def clampF(v, lo, hi):
+    return max(lo, min(hi, float(v)))
 
 
 def clamp(v, lo, hi):

@@ -138,10 +138,108 @@ function slider(z, [key, label, min, max, unit], onChange) {
   inp.value = Math.min(max, Math.max(min, z[key]));
   const paint = () => { val.textContent = inp.value + unit; inp.style.setProperty("--p", ((inp.value - min) / (max - min)) * 100 + "%"); };
   inp.oninput = () => { z[key] = +inp.value; paint(); onChange(); };
+  smooth(inp);
   paint();
   row.append(lab, inp);
   row.dataset.key = key;
   return row;
+}
+
+function smooth(inp) {
+  inp.addEventListener("pointerdown", (e) => {
+    const r = inp.getBoundingClientRect(), thumb = 26;
+    const pos = (+inp.value - inp.min) / (inp.max - inp.min) * (r.width - thumb) + r.left + thumb / 2;
+    if (Math.abs(e.clientX - pos) > thumb) return;
+    inp.classList.add("drag");
+  });
+  inp.addEventListener("input", () => { if (inp.matches(":active")) inp.classList.add("drag"); });
+}
+
+const custom = { sel: "ignite", c1: null, c2: "#ffffff", secs: 3, list: [], previews: {}, canvases: {}, frame: 0 };
+
+function drawRing(g, cx, cy, rad, colors, off, n) {
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 - Math.PI / 2;
+    const c = "#" + colors.substr((off + i) * 6, 6);
+    const x = cx + Math.cos(a) * rad, y = cy + Math.sin(a) * rad;
+    g.shadowColor = c; g.shadowBlur = 10;
+    g.fillStyle = c;
+    g.beginPath(); g.arc(x, y, 3.2, 0, Math.PI * 2); g.fill();
+  }
+}
+
+function tick() {
+  custom.frame++;
+  for (const [id, cv] of Object.entries(custom.canvases)) {
+    const fr = custom.previews[id];
+    if (!fr || !fr.length) continue;
+    const g = cv.getContext("2d"), w = cv.width, h = cv.height;
+    const pause = 18, idx = custom.frame % (fr.length + pause);
+    const colors = fr[Math.min(idx, fr.length - 1)];
+    g.clearRect(0, 0, w, h);
+    for (let p = 0; p < 3; p++) drawRing(g, w * (p + 0.5) / 3, h / 2, h * 0.32, colors, p * 24, 24);
+  }
+  setTimeout(() => requestAnimationFrame(tick), 1000 / 30);
+}
+
+async function loadPreviews(only) {
+  for (const e of custom.list) {
+    if (only && e.id !== only) continue;
+    custom.previews[e.id] = await api.preview(e.id, custom.c1, custom.c2, custom.secs);
+  }
+}
+
+function renderCustom() {
+  const grid = $("customGrid");
+  grid.replaceChildren();
+  custom.canvases = {};
+  for (const e of custom.list) {
+    const b = el("button", "cfx" + (e.id === custom.sel ? " on" : ""));
+    const cv = el("canvas");
+    cv.width = 360; cv.height = 120;
+    const lab = el("div");
+    if (e.id === custom.sel) lab.appendChild(icon("check"));
+    lab.append(document.createTextNode(e.name));
+    b.append(cv, lab);
+    b.onclick = () => { custom.sel = e.id; renderCustom(); };
+    custom.canvases[e.id] = cv;
+    grid.appendChild(b);
+  }
+  const cc = $("customColors");
+  cc.replaceChildren();
+  [["Color", "c1"], ["Second", "c2"]].forEach(([label, key]) => {
+    const row = el("div", "color-row");
+    const pill = el("label", "color-pill");
+    const sw = el("div", "", custom[key]);
+    const paint = () => { sw.textContent = custom[key]; sw.style.setProperty("--c", custom[key]); sw.style.color = luminance(custom[key]) > 0.55 ? "#111" : "#fff"; };
+    const inp = el("input");
+    inp.type = "color"; inp.value = custom[key];
+    inp.oninput = () => { custom[key] = inp.value; paint(); clearTimeout(custom.t); custom.t = setTimeout(() => loadPreviews(), 200); };
+    paint();
+    pill.append(sw, inp);
+    row.append(el("span", "", label), pill);
+    cc.appendChild(row);
+  });
+}
+
+async function uploadCustom() {
+  const r = await api.uploadCustom(custom.sel, custom.c1, custom.c2, custom.secs, st.data.leds);
+  if (!ok(r)) return;
+  const btn = $("uploadSeq"), bar = $("bar");
+  btn.disabled = true;
+  bar.parentElement.classList.add("on");
+  const poll = async () => {
+    const j = await api.job();
+    bar.style.width = Math.round(j.progress * 100) + "%";
+    if (j.state === "busy") return setTimeout(poll, 150);
+    btn.disabled = false;
+    setTimeout(() => { bar.parentElement.classList.remove("on"); bar.style.width = "0"; }, 800);
+    if (j.state === "error") return toast(j.error || "Upload failed");
+    st.data.playlist.intro = 2;
+    renderPlaylist();
+    toast("Startup set");
+  };
+  poll();
 }
 
 function renderGroup(kind) {
@@ -343,6 +441,7 @@ function wire() {
   document.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => go(b.dataset.go));
   $("reloadBtn").onclick = () => { const b = $("reloadBtn"); b.classList.remove("spin"); void b.offsetWidth; b.classList.add("spin"); load(); };
   document.addEventListener("pointerdown", ripple);
+  addEventListener("pointerup", () => document.querySelectorAll("input.drag").forEach((i) => i.classList.remove("drag")));
   const ind = document.createElement("div");
   ind.className = "nav-ind";
   document.querySelector(".sidebar").prepend(ind);
@@ -366,6 +465,13 @@ function wire() {
       renderGroup(kind);
     };
   }
+  const secs = $("secs");
+  smooth(secs);
+  const paintSecs = () => { $("secVal").textContent = secs.value + "s"; secs.style.setProperty("--p", ((secs.value - 1) / 7) * 100 + "%"); };
+  secs.oninput = () => { custom.secs = +secs.value; paintSecs(); clearTimeout(custom.t); custom.t = setTimeout(() => loadPreviews(), 250); };
+  paintSecs();
+  $("uploadSeq").onclick = uploadCustom;
+  $("playSeq").onclick = async () => { if (ok(await api.playSequence())) toast("Playing"); };
   $("playStart").onclick = async () => { if (st.dirty.size) await save(); if (ok(await api.playStartup())) toast("Playing"); };
   for (const id of ["intro", "steady"]) {
     $(id).querySelectorAll("button").forEach((b) => b.onclick = () => { st.data.playlist[id] = +b.dataset.v; renderPlaylist(); dirty("playlist"); });
@@ -385,4 +491,9 @@ window.addEventListener("pywebviewready", async () => {
   applyTheme();
   if (assets.photo) $("devPhoto").src = assets.photo;
   load();
+  custom.c1 = st.prefs.accent;
+  custom.list = await api.customEffects();
+  renderCustom();
+  tick();
+  loadPreviews();
 });

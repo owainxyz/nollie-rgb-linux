@@ -47,7 +47,114 @@ def u16(values):
     return out
 
 
-class Nollie:
+flashOp, recCtrl = 0xF4, 0xF3
+fseqBase = 0x10000
+block = 0x10000
+chunk = txLen - 8
+
+
+def flashHeader(sub, addr, length=0):
+    return [flashOp, sub, addr & 255, addr >> 8 & 255, addr >> 16 & 255, length & 255, length >> 8 & 255, 0]
+
+
+def buildFseq(frames, stepMs, ledsPerHw):
+    active = [(h, n) for h, n in enumerate(ledsPerHw) if n]
+    ranges, start = [], 0
+    for _, n in active:
+        ranges.append((start, n * 3))
+        start += n * 3
+    total = start
+    offset = 32 + 6 * len(ranges)
+    offset = (offset + 3) & ~3
+    head = bytearray(32)
+    head[0:4] = b"PSEQ"
+    head[4:6] = offset.to_bytes(2, "little")
+    head[6], head[7] = 0, 2
+    head[8:10] = (32).to_bytes(2, "little")
+    head[10:14] = total.to_bytes(4, "little")
+    head[14:18] = len(frames).to_bytes(4, "little")
+    head[18] = stepMs
+    head[22] = len(ranges)
+    body = bytearray()
+    for s, c in ranges:
+        body += s.to_bytes(3, "little") + c.to_bytes(3, "little")
+    out = head + body + bytes(offset - 32 - len(body))
+    for f in frames:
+        if len(f) != total:
+            raise NollieError("frame size mismatch")
+        out += f
+    return bytes(out)
+
+
+class FlashMixin:
+    def _submit(self, pkt):
+        for _ in range(400):
+            b = self.query(pkt, 8, 0.2)
+            if b and b[0] == flashOp and b[7] != 6:
+                return b[7]
+            time.sleep(0.005)
+        raise NollieError("flash not answering")
+
+    def _wait(self, timeout):
+        end = time.time() + timeout
+        while time.time() < end:
+            b = self.query(flashHeader(3, 0), 8, 0.2)
+            if b and b[0] == flashOp and b[7] == 0:
+                return
+            if b and b[0] == flashOp and b[7] not in (0, 1, 6):
+                raise NollieError("flash error %d" % b[7])
+            time.sleep(0.003)
+        raise NollieError("flash timeout")
+
+    def flashRead(self, addr, n):
+        b = self.query(flashHeader(1, addr, n), 8 + n, 0.5)
+        if b[0] != flashOp:
+            raise NollieError("bad flash read")
+        return bytes(b[8:8 + n])
+
+    def flashWrite(self, addr, data, progress=None):
+        first = addr & ~(block - 1)
+        last = (addr + len(data) - 1) & ~(block - 1)
+        for a in range(first, last + 1, block):
+            if self._submit(flashHeader(5, a, 1)) not in (0, 1):
+                raise NollieError("erase rejected")
+            self._wait(4)
+        for off in range(0, len(data), chunk):
+            part = data[off:off + chunk]
+            if self._submit(flashHeader(6, addr + off, len(part)) + list(part)) not in (0, 1):
+                raise NollieError("write rejected")
+            self._wait(3)
+            if progress:
+                progress(min(1.0, (off + len(part)) / len(data)))
+
+    def uploadSequence(self, frames, stepMs, ledsPerPort, progress=None):
+        hw = [0] * channels
+        for p, n in enumerate(ledsPerPort):
+            hw[portHw[p]] = n
+        data = buildFseq(frames, stepMs, hw)
+        self.send([setEffect, 16] + u16(hw))
+        time.sleep(0.05)
+        self.flashWrite(fseqBase, data, progress)
+        if self.flashRead(fseqBase, 32) != data[:32]:
+            raise NollieError("verify failed")
+        return len(data)
+
+    def fseqInfo(self):
+        b = self.query([getEffect, 17], 5)
+        return bool(b[0]), b[1] | b[2] << 8 | b[3] << 16 | b[4] << 24
+
+    def fseqPlay(self, loop=False):
+        self.send([recCtrl, 2, 0, 0, 1 if loop else 0])
+
+    def fseqStop(self):
+        self.send([recCtrl, 3])
+
+    def fseqStatus(self):
+        b = self.query([recCtrl, 4], 7)
+        return bool(b[1]), b[2] | b[3] << 8 | b[4] << 16 | b[5] << 24, b[6]
+
+
+class Nollie(FlashMixin):
     def __init__(self, info=None):
         self.info = info or find()
         if not self.info:
