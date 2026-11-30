@@ -126,6 +126,7 @@ def popFade(t, at):
         return white
     k = (lt - 0.05) / 0.95
     out = clamp01(1 - k ** 0.85)
+    out = 0 if out < 0.025 else out
     return scale(white, out ** (1 / gamma))
 
 
@@ -209,7 +210,7 @@ def warmGains(warmth):
     return 1.0, 1 - 0.12 * w, 1 - 0.42 * w
 
 
-def render(name, c1, c2, seconds, ports, hold=0.3, order="grb", warmth=0):
+def render(name, c1, c2, seconds, ports, hold=1.2, order="grb", warmth=0):
     fn = effects[name][1]
     gr, gg, gb = warmGains(warmth)
     a, b = hexRgb(c1), hexRgb(c2)
