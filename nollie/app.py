@@ -88,7 +88,7 @@ class Api:
     def uploadCustom(self, name, c1, c2, seconds, leds):
         if name not in fx.effects or self._job["state"] == "busy":
             return {"ok": False, "error": "busy"}
-        ports = [clamp(n, 0, 128) for n in leds[:proto.channels]]
+        ports = [clamp(n, 0, 96) for n in leds[:proto.channels]]
         self._job = {"state": "busy", "progress": 0, "error": ""}
 
         def work():

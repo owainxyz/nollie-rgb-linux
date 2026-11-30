@@ -1,7 +1,7 @@
 import colorsys, math, random
 
-fps = 40
-gamma = 1.6
+fps = 60
+gamma = 1.8
 
 
 def hexRgb(h):
@@ -217,17 +217,25 @@ def render(name, c1, c2, seconds, ports, hold=0.3, order="grb", warmth=0):
     total = max(1, int((seconds + hold) * fps))
     anim = max(1, int(seconds * fps))
     lit = [p for p, cnt in enumerate(ports) if cnt]
+    err = [0.0] * (sum(ports[p] for p in lit) * 3)
     frames = []
     for f in range(total):
         t = min(1.0, f / anim)
         buf = bytearray()
+        e = 0
         for i, p in enumerate(lit):
             cnt = ports[p]
             for led in range(cnt):
                 x = led / max(1, cnt - 1)
                 r, g, bl = fn(t, x, i, len(lit), a, b, rnd)
-                r, g, bl = clamp01(r) ** gamma * gr, clamp01(g) ** gamma * gg, clamp01(bl) ** gamma * gb
-                r, g, bl = round(r * 255), round(g * 255), round(bl * 255)
+                out = []
+                for v in (clamp01(r) ** gamma * gr, clamp01(g) ** gamma * gg, clamp01(bl) ** gamma * gb):
+                    want = v * 255 + err[e]
+                    q = max(0, min(255, int(want + 0.5)))
+                    err[e] = want - q
+                    out.append(q)
+                    e += 1
+                r, g, bl = out
                 buf += bytes((g, r, bl)) if order == "grb" else bytes((r, g, bl))
         frames.append(bytes(buf))
     return frames
