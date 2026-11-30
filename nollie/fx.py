@@ -125,7 +125,8 @@ def popFade(t, at):
     if lt < 0.05:
         return white
     k = (lt - 0.05) / 0.95
-    return scale(white, (1 - ease(k)) ** 1.4)
+    out = clamp01(1 - k ** 0.85)
+    return scale(white, out ** (1 / gamma))
 
 
 def dip(t, at, c):
