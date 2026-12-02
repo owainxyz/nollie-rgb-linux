@@ -235,7 +235,6 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px;
 @keyframes ripple { to { transform: scale(1); opacity: 0; } }
 .toast { animation: toastIn 0.35s cubic-bezier(0.2, 0, 0, 1); }
 @keyframes toastIn { from { opacity: 0; transform: translateY(16px) scale(0.95); } }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @property --p { syntax: "<percentage>"; inherits: false; initial-value: 50%; }
 input[type=range] { transition: --p 0.18s cubic-bezier(0.2, 0, 0, 1); cursor: pointer; }
 input[type=range].drag { transition: none; }

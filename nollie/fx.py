@@ -229,7 +229,7 @@ def warmGains(warmth):
     return 1.0, 1 - 0.12 * w, 1 - 0.42 * w
 
 
-def render(name, c1, c2, seconds, ports, hold=1.2, order="grb", warmth=0):
+def render(name, c1, c2, seconds, ports, hold=1.2, order="grb", warmth=0, every=1):
     fn = effects[name][1]
     gr, gg, gb = warmGains(warmth)
     a, b = hexRgb(c1), hexRgb(c2)
@@ -238,7 +238,7 @@ def render(name, c1, c2, seconds, ports, hold=1.2, order="grb", warmth=0):
     anim = max(1, int(seconds * fps))
     lit = [p for p, cnt in enumerate(ports) if cnt]
     frames = []
-    for f in range(total):
+    for f in range(0, total, every):
         t = min(1.0, f / anim)
         buf = bytearray()
         for i, p in enumerate(lit):

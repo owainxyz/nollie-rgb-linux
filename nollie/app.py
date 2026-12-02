@@ -11,6 +11,7 @@ class Api:
         self._dev = None
         self._lock = threading.Lock()
         self._job = {"state": "idle", "progress": 0, "error": ""}
+        self._live = threading.Event()
 
     def _device(self):
         if self._dev is None:
@@ -124,6 +125,30 @@ class Api:
 
     def endIdentify(self):
         return self._run(lambda d: d.hardwareMode())
+
+    def playLive(self, name, c1, c2, seconds, leds):
+        if name not in fx.effects:
+            return {"ok": False, "error": "unknown"}
+        self._live.set()
+        ports = [clamp(n, 0, 96) for n in leds[:proto.channels]]
+        frames = fx.render(name, safeHex(c1), safeHex(c2), clampF(seconds, 1, 8), ports, hold=0.8, warmth=self._warmth(), every=2)
+        lit = [(p, n * 3) for p, n in enumerate(ports) if n]
+        stop = threading.Event()
+        self._live = stop
+
+        def go(d):
+            t0 = time.monotonic()
+            for i in range(len(frames)):
+                if stop.is_set():
+                    return
+                off = 0
+                for p, n in lit:
+                    d.streamPort(p, frames[i][off:off + n])
+                    off += n
+                time.sleep(max(0, t0 + (i + 1) * 2 / fx.fps - time.monotonic()))
+            d.hardwareMode()
+        threading.Thread(target=lambda: self._run(go), daemon=True).start()
+        return {"ok": True}
 
     def playSequence(self):
         return self._run(lambda d: d.fseqPlay(False))

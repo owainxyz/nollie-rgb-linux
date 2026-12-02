@@ -496,7 +496,7 @@ function wire() {
   const paintWarm = () => { $("warmVal").textContent = warm.value; warm.style.setProperty("--p", warm.value + "%"); };
   warm.oninput = () => { st.prefs.warmth = +warm.value; paintWarm(); clearTimeout(st.wt); st.wt = setTimeout(() => { api.setPrefs(st.prefs); dirty("canvases"); dirty("start"); }, 300); };
   st.paintWarm = () => { warm.value = st.prefs.warmth; paintWarm(); };
-  $("playSeq").onclick = async () => { custom.play = custom.sel; custom.playAt = performance.now(); if (ok(await api.playSequence())) toast("Playing"); };
+  $("playSeq").onclick = async () => { const r = await api.playLive(custom.sel, custom.c1, custom.c2, custom.secs, st.data.leds); custom.play = custom.sel; custom.playAt = performance.now(); ok(r); };
   $("playStart").onclick = async () => { if (st.dirty.size) await save(); if (ok(await api.playStartup())) toast("Playing"); };
   for (const id of ["intro", "steady"]) {
     $(id).querySelectorAll("button").forEach((b) => b.onclick = () => { st.data.playlist[id] = +b.dataset.v; renderPlaylist(); dirty("playlist"); });
