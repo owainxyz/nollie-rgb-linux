@@ -1,8 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=nollie
+Name=NollieRGB Linux
+GenericName=RGB Lighting
 Comment=Nollie16 lighting
 Exec=nollie
 Icon=nollie
 Terminal=false
+StartupWMClass=nollie
+Keywords=nollie;rgb;led;lighting;
 Categories=Utility;Settings;HardwareSettings;

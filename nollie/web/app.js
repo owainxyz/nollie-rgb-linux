@@ -155,7 +155,17 @@ function smooth(inp) {
   inp.addEventListener("input", () => { if (inp.matches(":active")) inp.classList.add("drag"); });
 }
 
-const custom = { secs: 6, sel: "stackpop", c1: "#ff8c42", c2: "#ffd6a8", list: [], previews: {}, canvases: {}, frame: 0 };
+const custom = { secs: 6, sel: "stackpop", c1: "#ff8c42", c2: "#ffd6a8", list: [], previews: {}, posters: {}, canvases: {}, hover: null, frame: 0 };
+
+function poster(fr) {
+  let best = 0, bi = 0;
+  fr.forEach((c, i) => {
+    let s = 0;
+    for (let k = 0; k < c.length; k += 6) s += parseInt(c.substr(k, 2), 16) + parseInt(c.substr(k + 2, 2), 16) + parseInt(c.substr(k + 4, 2), 16);
+    if (s > best) { best = s; bi = i; }
+  });
+  return fr[Math.min(fr.length - 1, Math.round(bi * 0.85 + (fr.length - 1) * 0.15))];
+}
 
 function drawRing(g, cx, cy, rad, colors, off, n) {
   for (let i = 0; i < n; i++) {
@@ -174,8 +184,11 @@ function tick() {
     const fr = custom.previews[id];
     if (!fr || !fr.length) continue;
     const g = cv.getContext("2d"), w = cv.width, h = cv.height;
-    const pause = 36, idx = custom.frame % (fr.length + pause);
-    const colors = fr[Math.min(idx, fr.length - 1)];
+    let colors;
+    if (custom.hover === id) {
+      const idx = (custom.frame - custom.hoverAt) % (fr.length + 36);
+      colors = fr[Math.min(idx, fr.length - 1)];
+    } else colors = custom.posters[id] || (custom.posters[id] = poster(fr));
     g.clearRect(0, 0, w, h);
     for (let p = 0; p < 3; p++) drawRing(g, w * (p + 0.5) / 3, h / 2, h * 0.32, colors, p * 24, 24);
   }
@@ -186,6 +199,7 @@ async function loadPreviews(only) {
   for (const e of custom.list) {
     if (only && e.id !== only) continue;
     custom.previews[e.id] = await api.preview(e.id, custom.c1, custom.c2, custom.secs);
+    delete custom.posters[e.id];
   }
 }
 
@@ -202,6 +216,8 @@ function renderCustom() {
     lab.append(document.createTextNode(e.name));
     b.append(cv, lab);
     b.onclick = () => { custom.sel = e.id; renderCustom(); };
+    b.onpointerenter = () => { custom.hover = e.id; custom.hoverAt = custom.frame; };
+    b.onpointerleave = () => { if (custom.hover === e.id) custom.hover = null; };
     custom.canvases[e.id] = cv;
     grid.appendChild(b);
   }
