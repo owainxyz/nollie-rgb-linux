@@ -155,17 +155,7 @@ function smooth(inp) {
   inp.addEventListener("input", () => { if (inp.matches(":active")) inp.classList.add("drag"); });
 }
 
-const custom = { secs: 6, sel: "stackpop", c1: "#ff8c42", c2: "#ffd6a8", list: [], previews: {}, posters: {}, canvases: {}, hover: null, frame: 0 };
-
-function poster(fr) {
-  let best = 0, bi = 0;
-  fr.forEach((c, i) => {
-    let s = 0;
-    for (let k = 0; k < c.length; k += 6) s += parseInt(c.substr(k, 2), 16) + parseInt(c.substr(k + 2, 2), 16) + parseInt(c.substr(k + 4, 2), 16);
-    if (s > best) { best = s; bi = i; }
-  });
-  return fr[Math.min(fr.length - 1, Math.round(bi * 0.85 + (fr.length - 1) * 0.15))];
-}
+const custom = { secs: 6, sel: "stackpop", c1: "#ff8c42", c2: "#ffd6a8", list: [], previews: {}, canvases: {}, hover: null, play: null, playAt: 0 };
 
 function drawRing(g, cx, cy, rad, colors, off, n) {
   for (let i = 0; i < n; i++) {
@@ -178,19 +168,20 @@ function drawRing(g, cx, cy, rad, colors, off, n) {
   }
 }
 
-function tick() {
-  custom.frame++;
+function tick(now) {
   for (const [id, cv] of Object.entries(custom.canvases)) {
     const fr = custom.previews[id];
-    if (!fr || !fr.length) continue;
+    const live = custom.hover === id || custom.play === id;
+    cv.parentNode.parentNode.classList.toggle("live", live);
+    if (!live || !fr || !fr.length) continue;
+    const start = custom.play === id ? custom.playAt : custom.hoverAt;
+    let pos = (now - start) * 0.06;
+    if (custom.play === id && pos >= fr.length + 30) { custom.play = null; continue; }
+    if (custom.play !== id) pos %= fr.length + 36;
+    const i = Math.min(Math.floor(pos), fr.length - 1);
     const g = cv.getContext("2d"), w = cv.width, h = cv.height;
-    let colors;
-    if (custom.hover === id) {
-      const idx = (custom.frame - custom.hoverAt) % (fr.length + 36);
-      colors = fr[Math.min(idx, fr.length - 1)];
-    } else colors = custom.posters[id] || (custom.posters[id] = poster(fr));
     g.clearRect(0, 0, w, h);
-    for (let p = 0; p < 3; p++) drawRing(g, w * (p + 0.5) / 3, h / 2, h * 0.24, colors, p * 24, 24);
+    for (let p = 0; p < 3; p++) drawRing(g, w * (p + 0.5) / 3, h / 2, h * 0.24, fr[i], p * 24, 24);
   }
   requestAnimationFrame(tick);
 }
@@ -199,7 +190,6 @@ async function loadPreviews(only) {
   for (const e of custom.list) {
     if (only && e.id !== only) continue;
     custom.previews[e.id] = await api.preview(e.id, custom.c1, custom.c2, custom.secs);
-    delete custom.posters[e.id];
   }
 }
 
@@ -219,7 +209,7 @@ function renderCustom() {
     lab.append(document.createTextNode(e.name));
     b.append(im, lab);
     b.onclick = () => { custom.sel = e.id; renderCustom(); };
-    b.onpointerenter = () => { custom.hover = e.id; custom.hoverAt = custom.frame; };
+    b.onpointerenter = () => { custom.hover = e.id; custom.hoverAt = performance.now(); };
     b.onpointerleave = () => { if (custom.hover === e.id) custom.hover = null; };
     custom.canvases[e.id] = cv;
     grid.appendChild(b);
@@ -506,7 +496,7 @@ function wire() {
   const paintWarm = () => { $("warmVal").textContent = warm.value; warm.style.setProperty("--p", warm.value + "%"); };
   warm.oninput = () => { st.prefs.warmth = +warm.value; paintWarm(); clearTimeout(st.wt); st.wt = setTimeout(() => { api.setPrefs(st.prefs); dirty("canvases"); dirty("start"); }, 300); };
   st.paintWarm = () => { warm.value = st.prefs.warmth; paintWarm(); };
-  $("playSeq").onclick = async () => { if (ok(await api.playSequence())) toast("Playing"); };
+  $("playSeq").onclick = async () => { custom.play = custom.sel; custom.playAt = performance.now(); if (ok(await api.playSequence())) toast("Playing"); };
   $("playStart").onclick = async () => { if (st.dirty.size) await save(); if (ok(await api.playStartup())) toast("Playing"); };
   for (const id of ["intro", "steady"]) {
     $(id).querySelectorAll("button").forEach((b) => b.onclick = () => { st.data.playlist[id] = +b.dataset.v; renderPlaylist(); dirty("playlist"); });
@@ -529,6 +519,6 @@ window.addEventListener("pywebviewready", async () => {
   st.paintWarm();
   custom.list = await api.customEffects();
   renderCustom();
-  tick();
+  requestAnimationFrame(tick);
   loadPreviews();
 });
