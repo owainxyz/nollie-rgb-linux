@@ -45,13 +45,17 @@ class Api:
 
     def assets(self):
         img = os.path.join(webDir, "img")
-        fx = {}
+        out = {}
         for n in proto.effects + proto.startEffects:
             p = os.path.join(img, "fx", n.lower().replace(" ", "-") + ".jpg")
             if os.path.isfile(p):
-                fx[n] = "data:image/jpeg;base64," + base64.b64encode(open(p, "rb").read()).decode()
+                out[n] = "data:image/jpeg;base64," + base64.b64encode(open(p, "rb").read()).decode()
+        for k in fx.effects:
+            p = os.path.join(img, "fx", "custom-" + k + ".jpg")
+            if os.path.isfile(p):
+                out["custom-" + k] = "data:image/jpeg;base64," + base64.b64encode(open(p, "rb").read()).decode()
         photo = os.path.join(img, "nollie16.png")
-        return {"fx": fx, "photo": "data:image/png;base64," + base64.b64encode(open(photo, "rb").read()).decode() if os.path.isfile(photo) else ""}
+        return {"fx": out, "photo": "data:image/png;base64," + base64.b64encode(open(photo, "rb").read()).decode() if os.path.isfile(photo) else ""}
 
     def _warmth(self):
         try:

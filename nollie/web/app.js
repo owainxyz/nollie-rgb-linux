@@ -190,7 +190,7 @@ function tick() {
       colors = fr[Math.min(idx, fr.length - 1)];
     } else colors = custom.posters[id] || (custom.posters[id] = poster(fr));
     g.clearRect(0, 0, w, h);
-    for (let p = 0; p < 3; p++) drawRing(g, w * (p + 0.5) / 3, h / 2, h * 0.32, colors, p * 24, 24);
+    for (let p = 0; p < 3; p++) drawRing(g, w * (p + 0.5) / 3, h / 2, h * 0.24, colors, p * 24, 24);
   }
   requestAnimationFrame(tick);
 }
@@ -208,13 +208,16 @@ function renderCustom() {
   grid.replaceChildren();
   custom.canvases = {};
   for (const e of custom.list) {
-    const b = el("button", "cfx" + (e.id === custom.sel ? " on" : ""));
+    const b = el("button", "fx" + (e.id === custom.sel ? " on" : ""));
+    const im = el("div", "img");
+    if (st.assets.fx["custom-" + e.id]) im.style.backgroundImage = `url("${st.assets.fx["custom-" + e.id]}")`;
     const cv = el("canvas");
-    cv.width = 360; cv.height = 120;
+    cv.width = 300; cv.height = 150;
+    im.appendChild(cv);
     const lab = el("div");
     if (e.id === custom.sel) lab.appendChild(icon("check"));
     lab.append(document.createTextNode(e.name));
-    b.append(cv, lab);
+    b.append(im, lab);
     b.onclick = () => { custom.sel = e.id; renderCustom(); };
     b.onpointerenter = () => { custom.hover = e.id; custom.hoverAt = custom.frame; };
     b.onpointerleave = () => { if (custom.hover === e.id) custom.hover = null; };
